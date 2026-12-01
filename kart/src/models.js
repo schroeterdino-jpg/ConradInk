@@ -137,11 +137,11 @@ export function itemMesh(kind) {
 }
 export function makeBoxMesh() {
   const g = new THREE.Group();
-  const cube = add(g, new THREE.BoxGeometry(2.6, 2.6, 2.6), new THREE.MeshPhysicalMaterial({ map: T.box, transparent: true, opacity: .85, roughness: .1, clearcoat: 1, emissive: 0x442255, emissiveIntensity: .35 }), 0, 2.4, 0);
+  const cube = add(g, new THREE.BoxGeometry(2.0, 2.0, 2.0), new THREE.MeshPhysicalMaterial({ map: T.box, transparent: true, opacity: .85, roughness: .1, clearcoat: 1, emissive: 0x442255, emissiveIntensity: .35 }), 0, 2.4, 0);
   g.userData.cube = cube; return g;
 }
 export function makeCoinMesh() {
   const g = new THREE.Group();
-  const c = add(g, new THREE.CylinderGeometry(.95, .95, .25, 22), M(0xffcf2a, { metalness: .9, roughness: .25, emissive: 0x6a4a00 }), 0, 1.5, 0); c.rotation.z = Math.PI / 2;
+  const c = add(g, new THREE.CylinderGeometry(.75, .75, .22, 22), M(0xffcf2a, { metalness: .9, roughness: .25, emissive: 0x6a4a00 }), 0, 1.5, 0); c.rotation.z = Math.PI / 2;
   g.userData.c = c; return g;
 }
