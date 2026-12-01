@@ -9,12 +9,12 @@
 <style>
 html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 0%,#3a1a5a,#0e0a24 70%);color:#fff;font-family:system-ui,Roboto,Arial,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh}
-h1{margin:0;font:900 11vh "Arial Black",Arial,sans-serif;color:#ff5a7a;text-shadow:0 0 3vh #ff3a5a,0 .6vh 0 #2a0a14;letter-spacing:.3vw}
-#games{display:flex;gap:4vw;padding:0 4vw}
-.tile{flex:0 1 34vw;background:#fff;border-radius:3vh;overflow:hidden;box-shadow:0 1.2vh 0 rgba(0,0,0,.35);border:.6vh solid #1a1020;cursor:pointer;transition:transform .08s}
+h1{margin:0;font:900 10vh "Arial Black",Arial,sans-serif;color:#ff5a7a;text-shadow:0 0 3vh #ff3a5a,0 .6vh 0 #2a0a14;letter-spacing:.3vw}
+#games{display:flex;gap:3vw;padding:0 3vw}
+.tile{flex:0 1 28vw;background:#fff;border-radius:3vh;overflow:hidden;box-shadow:0 1.2vh 0 rgba(0,0,0,.35);border:.6vh solid #1a1020;cursor:pointer;transition:transform .08s}
 .tile:active{transform:translateY(.8vh) scale(.98)}
 .tile img{display:block;width:100%;aspect-ratio:600/360;object-fit:cover}
-.tile div{color:#1a1020;font-weight:900;font-size:5vh;text-align:center;padding:1.4vh 0 1.8vh;white-space:nowrap}
+.tile div{color:#1a1020;font-weight:900;font-size:4.4vh;text-align:center;padding:1.4vh 0 1.8vh;white-space:nowrap}
 #ver{position:fixed;left:2vw;bottom:2vh;font-size:2.6vh;opacity:.55}
 #turn{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;font-size:20px;background:#0e0a24;z-index:5}
 @media (orientation:portrait){#turn{display:flex}}
@@ -33,6 +33,7 @@ h1{margin:0;font:900 11vh "Arial Black",Arial,sans-serif;color:#ff5a7a;text-shad
 <div id="games">
   <div class="tile" data-go="ink.html"><img src="ink-kachel.png" alt=""><div>Conrad Ink</div></div>
   <div class="tile" data-go="flug.html"><img src="flug-kachel.png" alt=""><div>Nadel-Flug</div></div>
+  <div class="tile" data-go="shooter.html"><img src="shooter-kachel.png" alt=""><div>Kiez-Krieg</div></div>
 </div>
 </div>
 <div id="ver"></div>

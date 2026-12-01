@@ -44,13 +44,13 @@ function drawFlyer(g, x, y, s, o = {}) { g.save(); g.translate(x, y); g.rotate(o
 // ---------- Spiel
 let G = null, mode = "title", paused = false, overT = 0, cam = 0, fx = [], obs = [], items = [], foes = [], hold = false, shakeT = 0;
 const PX = 210, FS = 1.25, FLOOR = 352;
-function newGame() { G = { y: 170, vy: 0, score: 0, coins: 0, sp: 3.3, gap: 178, next: 900, dead: 0, deadT: 0, shield: 0, rec: false, laughed: false, t: 0, rot: 0 };
+function newGame() { G = { y: 170, vy: 0, score: 0, coins: 0, sp: 2.8, gap: 210, next: 900, dead: 0, deadT: 0, shield: 0, rec: false, laughed: false, t: 0, rot: 0 };
   obs = []; items = []; foes = []; fx = []; cam = 0; mode = "play"; paused = false; startMusic(); setTimeout(() => sayC(LINES_D.start, 3), 300); }
 function spawnObs() { const g = G, gap = g.gap, cy = 70 + gap / 2 + Math.random() * (FLOOR - 140 - gap), x = cam + 860;
   obs.push({ x, top: cy - gap / 2, bot: cy + gap / 2, k: Math.random() * 6 | 0, done: false });
   if (Math.random() < .7) for (let i = 0; i < 3; i++) items.push({ k: "coin", x: x + 130 + i * 26, y: cy + Math.sin(i) * 10 });
   else if (Math.random() < .35) items.push({ k: "ink", x: x + 150, y: cy });
-  if (g.score > 4 && Math.random() < .35 + Math.min(.3, g.score / 100)) { const fy = cy + (Math.random() < .5 ? -1 : 1) * (gap / 2 - 30); foes.push({ x: x + 150, y: fy, by: fy, t: Math.random() * 9, vx: -.8 - Math.random() * 1.2, happy: 0 }); } }
+  if (g.score > 8 && Math.random() < .2 + Math.min(.2, g.score / 150)) { const fy = cy + (Math.random() < .5 ? -1 : 1) * (gap / 2 - 30); foes.push({ x: x + 150, y: fy, by: fy, t: Math.random() * 9, vx: -.8 - Math.random() * 1.2, happy: 0 }); } }
 function crash() { const g = G; if (g.dead) return; if (g.shield > 0) return; g.dead = 1; g.deadT = 0; g.vy = -6; shakeT = 16; sThud(); mOn = false; setTimeout(() => sayC(LINES_D.dumm, 3), 450); }
 function update() { frame++;
   if (mode !== "play") { overT++; cam += 1.4; return; }
@@ -64,7 +64,7 @@ function update() { frame++;
   if (g.y < 46) { g.y = 46; g.vy = Math.max(0, g.vy); }
   if (g.y > FLOOR - 24) { if (g.shield > 0) { g.y = FLOOR - 24; g.vy = -5; } else { crash(); return; } }
   if (g.shield > 0) g.shield--;
-  g.sp = Math.min(5.8, 3 + g.score * .045); g.gap = Math.max(132, 178 - g.score * 1.1); cam += g.sp;
+  g.sp = Math.min(4.8, 2.6 + g.score * .035); g.gap = Math.max(165, 210 - g.score * .8); cam += g.sp;
   if (cam + 860 > g.next) { spawnObs(); g.next = cam + 860 + Math.max(240, 300 - g.score * 1.5); }
   // Hitbox von Conrad (großzügig)
   const hx = cam + PX, hy = g.y - 16, hw = 17, hh = 26;
