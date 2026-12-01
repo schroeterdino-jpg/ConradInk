@@ -123,7 +123,7 @@ function pushOut(p, r) { for (const b of boxes) { if (b.y1 < .35 || b.y0 > 1.6) 
 // ---------------- Spielzustand
 const GUNS = { p: { name: "Pistole", mag: 12, res: Infinity, dmg: 36, delay: .3, spread: .008, pel: 1, rel: 1.1, kick: 1 }, s: { name: "Schrot", mag: 6, res: 18, dmg: 15, delay: .85, spread: .065, pel: 8, rel: 1.6, kick: 1.8 }, m: { name: "MG", mag: 30, res: 90, dmg: 17, delay: .095, spread: .028, pel: 1, rel: 1.8, kick: .55 } };
 let mode = "title", T = 0, lvl = 0, wave = 0, waveT = 0, enemies = [], pl = null, ammo = {}, gun = "p", fireCD = 0, reloadT = 0, swapT = 0, kick = 0, flash = 0, pump = 0, shake = 0, hurtT = 0, hurtDir = 0, hitMark = 0, headMark = 0, banner = null, kills = 0, heads = 0, god = false, overT = 0, boss = null, paused = false, startT = 0, nextT = 0;
-let shotMode = false; let best = 0; try { best = +localStorage.getItem("ck_shooter_lvl") || 0; } catch (e) { }
+let shotMode = false, autoOn = false; let best = 0; try { best = +localStorage.getItem("ck_shooter_lvl") || 0; } catch (e) { }
 function newLevel(n, fresh) { lvl = n; S = new THREE.Scene(); boxes = []; covers = []; fx = []; pickups = []; enemies = []; boss = null; S.add(cam);
   const st = LEVELS[n].build(); if (fresh || !pl) { pl = { x: st.x, z: st.z, yaw: st.yaw, pitch: 0, hp: 100, bob: 0, vx: 0, vz: 0 }; ammo = { p: [12, Infinity], s: [6, 18], m: [30, 90] }; kills = 0; heads = 0; startT = T; } else { pl.x = st.x; pl.z = st.z; pl.yaw = st.yaw; pl.pitch = 0; pl.hp = Math.min(100, pl.hp + 40); }
   const gs = LEVELS[n].guns; if (!gs.includes(gun)) gun = "p"; if (n >= 1) ammo.s[1] = Math.max(ammo.s[1], 18); if (n >= 2) ammo.m[1] = Math.max(ammo.m[1], 90);
@@ -132,6 +132,7 @@ function newLevel(n, fresh) { lvl = n; S = new THREE.Scene(); boxes = []; covers
 function spawnWave() { const list = LEVELS[lvl].waves[wave]; const sp = spawns.slice().sort((a, b) => Math.hypot(b[0] - pl.x, b[1] - pl.z) - Math.hypot(a[0] - pl.x, a[1] - pl.z));
   list.forEach((k, i) => { const p = sp[i % sp.length]; spawnEnemy(k, p[0] + (rnd() - .5) * 1.2, p[1] + (rnd() - .5) * 1.2, i * .6); });
   banner = { t: 2, big: "Welle " + (wave + 1) + " / " + LEVELS[lvl].waves.length, small: list.includes("boss") ? "Billig-Toni kommt!" : "" }; SND.wave();
+  if (wave === 0 && lvl === 0) banner.small = "Ziel auf die Gegner – Conrad schießt von selbst!";
   if (list.includes("boss")) setTimeout(() => say("Billig-Toni sticht billiger als du!", "t", true), 1200); else if (wave === 0 && lvl === 0) say(L.start, "c", true); else if (rnd() < .6) say(L.angst, "c", true); }
 function spawnEnemy(kind, x, z, delay) { const isB = kind === "boss", m = makeThug(isB ? "toni" : kind); if (isB) m.scale.setScalar(1.5); m.position.set(x, 0, z); S.add(m);
   const mats = []; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && !mats.includes(o.material)) { o.material = o.material.clone(); mats.push(o.material); } });
@@ -152,15 +153,14 @@ function uiTap(x, y) { // Menüs
   if (mode === "won" && overT > 1.5) { for (const b of overBtns()) if (inR(x, y, b)) { b.go(); return; } return; }
   if (paused) { for (const b of pauseBtns()) if (inR(x, y, b)) { b.go(); return; } return; } }
 hud.addEventListener("touchstart", e => { e.preventDefault(); ac(); for (const t of e.changedTouches) { const x = t.clientX, y = t.clientY; if (mode !== "play" || paused) { uiTap(x, y); continue; }
-  if (x > W - 64 && y < 60) { paused = true; continue; } const f = btnFire(); if (Math.hypot(x - f.x, y - f.y) < f.r * 1.25) { touches[t.identifier] = { kind: "fire", x, y }; inp.fire = true; continue; }
-  const gb = gunBtns().find(b => inR(x, y, b)); if (gb) { switchGun(gb.k); continue; } if (x > W - 170 && y > H - 210 && y < H - 150) { startReload(); continue; }
+  if (x > W - 64 && y < 60) { paused = true; continue; }   const gb = gunBtns().find(b => inR(x, y, b)); if (gb) { switchGun(gb.k); continue; } if (x > W - 170 && y > H - 120) { startReload(); continue; }
   if (x < W * .42) { joy = { id: t.identifier, x0: x, y0: y, x, y }; touches[t.identifier] = { kind: "joy" }; } else touches[t.identifier] = { kind: "look", x, y }; } }, { passive: false });
 hud.addEventListener("touchmove", e => { e.preventDefault(); for (const t of e.changedTouches) { const o = touches[t.identifier]; if (!o) continue; const x = t.clientX, y = t.clientY;
-  if (o.kind === "joy") { joy.x = x; joy.y = y; } else { const sens = o.kind === "fire" ? .0042 : .0058; pl.yaw -= (x - o.x) * sens; pl.pitch = Math.max(-1.1, Math.min(1.1, pl.pitch - (y - o.y) * sens)); o.x = x; o.y = y; } } }, { passive: false });
+  if (o.kind === "joy") { joy.x = x; joy.y = y; } else { const sens = .0056; pl.yaw -= (x - o.x) * sens; pl.pitch = Math.max(-1.1, Math.min(1.1, pl.pitch - (y - o.y) * sens)); o.x = x; o.y = y; } } }, { passive: false });
 const tEnd = e => { for (const t of e.changedTouches) { const o = touches[t.identifier]; if (!o) continue; if (o.kind === "joy") joy = null; if (o.kind === "fire") inp.fire = Object.values(touches).some(q => q !== o && q.kind === "fire"); delete touches[t.identifier]; } };
 hud.addEventListener("touchend", tEnd); hud.addEventListener("touchcancel", tEnd);
 // Maus/Tastatur (zum Testen am PC)
-let mdown = null; hud.addEventListener("mousedown", e => { ac(); if (mode !== "play" || paused) { uiTap(e.clientX, e.clientY); return; } if (e.clientX > W - 64 && e.clientY < 60) { paused = true; return; } const gb = gunBtns().find(b => inR(e.clientX, e.clientY, b)); if (gb) { switchGun(gb.k); return; } inp.fire = true; mdown = { x: e.clientX, y: e.clientY }; });
+let mdown = null; hud.addEventListener("mousedown", e => { ac(); if (mode !== "play" || paused) { uiTap(e.clientX, e.clientY); return; } if (e.clientX > W - 64 && e.clientY < 60) { paused = true; return; } const gb = gunBtns().find(b => inR(e.clientX, e.clientY, b)); if (gb) { switchGun(gb.k); return; } mdown = { x: e.clientX, y: e.clientY }; });
 addEventListener("mouseup", () => { inp.fire = false; mdown = null; }); addEventListener("mousemove", e => { if (!mdown || !pl) return; pl.yaw -= (e.clientX - mdown.x) * .005; pl.pitch = Math.max(-1.1, Math.min(1.1, pl.pitch - (e.clientY - mdown.y) * .005)); mdown = { x: e.clientX, y: e.clientY }; });
 addEventListener("keydown", e => { inp.k[e.key.toLowerCase()] = true; if (e.key === "1") switchGun("p"); if (e.key === "2") switchGun("s"); if (e.key === "3") switchGun("m"); if (e.key === "r") startReload(); if (e.key === "Escape") window.pjBack(); });
 addEventListener("keyup", e => { inp.k[e.key.toLowerCase()] = false; });
@@ -237,6 +237,13 @@ function updEnemy(e, dt) { const m = e.m;
   if (canShoot && e.shootCD <= 0) { if (e.boss) { if (e.burst <= 0) e.burst = 7; enemyShoot(e); e.burst--; e.shootCD = e.burst > 0 ? .11 : 1.4 + rnd(); } else { enemyShoot(e); e.shootCD = (e.kind === "amt" ? .55 : .7) + rnd() * .7; if (rnd() < .3) e.shootCD += 1; } }
   if (e.boss && rnd() < .004) say(pick(["Billig-Toni sticht billiger als du!", "Dein Studio gehört bald mir!", "Halt still, ich mach dir ein Billig-Tattoo!"]), "t"); }
 
+// ---------------- Auto-Schuss: Gegner im Fadenkreuz?
+function sightTarget(dt) { const eye = new THREE.Vector3(pl.x, 1.6, pl.z), fwd = new THREE.Vector3(-Math.sin(pl.yaw) * Math.cos(pl.pitch), Math.sin(pl.pitch), -Math.cos(pl.yaw) * Math.cos(pl.pitch)); let best = null, bA = 1e9;
+  for (const e of enemies) { if (e.dead || e.wait > 0) continue; const tgt = new THREE.Vector3(e.x, e.h * .6, e.z), v = tgt.clone().sub(eye), dist = v.length(); v.normalize(); const ang = Math.acos(Math.max(-1, Math.min(1, v.dot(fwd)))); const lim = .2 * Math.max(1, 5 / dist); if (dist < 26 && ang < lim && ang < bA && los(eye, tgt)) { bA = ang; best = { e, v, dist, ang }; } }
+  if (!best) return false;
+  // Magnet: Fadenkreuz zieht sanft zum Gegner
+  const ty = Math.atan2(-best.v.x, -best.v.z), tp = Math.asin(best.v.y); let dy = ty - pl.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const k = Math.min(1, dt * 3.2); pl.yaw += dy * k; pl.pitch += (tp - pl.pitch) * k;
+  return best.ang < .05 * Math.max(1, 6 / best.dist); }
 // ---------------- Ablauf
 function gameOver() { pl.hp = 0; mode = "over"; overT = 0; SND.over(); inp.fire = false; }
 function update(dt) { if (shotMode) return; T += dt; if (bubble) { bubble.t -= dt; if (bubble.t <= 0) bubble = null; } if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
@@ -250,7 +257,8 @@ function update(dt) { if (shotMode) return; T += dt; if (bubble) { bubble.t -= d
   // Waffe
   fireCD -= dt; kick = Math.max(0, kick - dt * 7); flash = Math.max(0, flash - dt * 22); pump = Math.max(0, pump - dt * 2.4); shake = Math.max(0, shake - dt * 1.5); hurtT -= dt; hitMark -= dt; headMark -= dt;
   if (swapT > 0) swapT -= dt; if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) { const a = ammo[gun], G = GUNS[gun], need = G.mag - a[0], got = Math.min(need, a[1]); a[0] += got; a[1] -= got; } }
-  if ((inp.fire || k[" "]) && fireCD <= 0 && reloadT <= 0 && swapT <= 0) shoot();
+  const onT = sightTarget(dt); autoOn = onT;
+  if ((onT || inp.fire || k[" "]) && fireCD <= 0 && reloadT <= 0 && swapT <= 0) shoot();
   // Gegner
   for (const e of enemies) updEnemy(e, dt); enemies = enemies.filter(e => !e.gone);
   // Pickups
@@ -281,7 +289,7 @@ function pauseBtns() { const w = Math.min(260, W * .3), h = 52; return [{ x: W /
 function drawHUD() { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
   if (mode === "title") { g.fillStyle = "rgba(14,8,30,.55)"; g.fillRect(0, 0, W, H); txt("KIEZ-KRIEG", W * .52 + Math.min(300, W * .34) / 2, H * .2, Math.min(64, H * .15), "#ff5a7a"); txt("Conrad räumt auf", W * .52 + Math.min(300, W * .34) / 2, H * .31, Math.min(24, H * .06), "#ffe45a");
     drawHand(g, W * .6, H * 1.1, { w: "p", ox: -40, oy: 20 }); for (const b of titleBtns()) button(b, b.label, b.col);
-    g.font = `700 ${Math.min(15, H * .038)}px Arial`; g.fillStyle = "rgba(255,255,255,.75)"; g.textAlign = "left"; g.fillText("Links: laufen · Rechts wischen: umsehen · FEUER: ballern", 16, H - 18); return; }
+    g.font = `700 ${Math.min(15, H * .038)}px Arial`; g.fillStyle = "rgba(255,255,255,.75)"; g.textAlign = "left"; g.fillText("Links: laufen · Rechts wischen: zielen · Conrad schießt von selbst", 16, H - 18); return; }
   if (!pl) return;
   // Hand + Waffe
   const down = (reloadT > 0 ? Math.sin(Math.min(1, 1 - reloadT / GUNS[gun].rel) * Math.PI) * 140 : 0) + (swapT > 0 ? Math.sin(swapT / .45 * Math.PI) * 160 : 0);
@@ -293,7 +301,7 @@ function drawHUD() { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, 
     const rel = hurtDir - pl.yaw; g.save(); g.translate(W / 2, H / 2); g.rotate(-rel + Math.PI); g.fillStyle = `rgba(255,40,40,${a * 1.6})`; g.beginPath(); g.moveTo(0, -H * .26); g.lineTo(-22, -H * .2); g.lineTo(22, -H * .2); g.closePath(); g.fill(); g.restore(); }
   if (pl.hp < 30) { const a = .25 + Math.sin(T * 6) * .12; g.fillStyle = `rgba(160,0,20,${a * .5})`; g.fillRect(0, 0, W, H); }
   // Fadenkreuz
-  const cx = W / 2, cy = H / 2, gap = 7 + kick * 10 + (gun === "s" ? 10 : 0); g.strokeStyle = "#fff"; g.lineWidth = 2.5; g.shadowColor = "#000"; g.shadowBlur = 3; g.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + dx * gap, cy + dy * gap); g.lineTo(cx + dx * (gap + 9), cy + dy * (gap + 9)); } g.stroke(); g.fillStyle = "#ff3a5a"; g.beginPath(); g.arc(cx, cy, 2.5, 0, 7); g.fill(); g.shadowBlur = 0;
+  const cx = W / 2, cy = H / 2, gap = 7 + kick * 10 + (gun === "s" ? 10 : 0); g.strokeStyle = autoOn ? "#ff3a3a" : "#fff"; g.lineWidth = 2.5; g.shadowColor = "#000"; g.shadowBlur = 3; g.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(cx + dx * gap, cy + dy * gap); g.lineTo(cx + dx * (gap + 9), cy + dy * (gap + 9)); } g.stroke(); g.fillStyle = "#ff3a5a"; g.beginPath(); g.arc(cx, cy, 2.5, 0, 7); g.fill(); g.shadowBlur = 0;
   if (hitMark > 0) { g.strokeStyle = headMark > 0 ? "#ff3a3a" : "#fff"; g.lineWidth = 3.5; g.beginPath(); for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { g.moveTo(cx + dx * 9, cy + dy * 9); g.lineTo(cx + dx * 17, cy + dy * 17); } g.stroke(); }
   // Leben
   const hw = Math.min(200, W * .22); txt("❤", 26, 30, 26, "#ff3a5a"); g.fillStyle = "rgba(0,0,0,.5)"; rr(46, 20, hw, 20, 10); g.fill(); g.fillStyle = pl.hp > 30 ? "#3ad06a" : "#ff3a3a"; rr(46, 20, hw * Math.max(0, pl.hp) / 100, 20, 10); g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#120c18"; rr(46, 20, hw, 20, 10); g.stroke(); txt(Math.max(0, Math.ceil(pl.hp)) + "", 46 + hw / 2, 31, 15);
@@ -305,11 +313,10 @@ function drawHUD() { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, 
   // Sprechblase
   if (bubble) { g.font = "800 16px Arial"; const bw2 = Math.min(W * .5, g.measureText(bubble.txt).width + 34), x = 16, y = boss && !boss.dead ? 92 : 54; g.fillStyle = bubble.who === "t" ? "#ffe0f0" : "#fff"; rr(x, y, bw2, 34, 17); g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#120c18"; g.stroke(); g.fillStyle = bubble.who === "t" ? "#a0206a" : "#120c18"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText((bubble.who === "t" ? "Toni: " : "Conrad: ") + "„" + bubble.txt + "“", x + 14, y + 17, bw2 - 24); }
   // Munition
-  const a = ammo[gun]; if (reloadT > 0) txt("lädt…", W - 86, H - 178, 26, "#ffe45a"); else { txt(a[0] + "", W - 118, H - 178, 34, a[0] === 0 ? "#ff5a5a" : "#fff", "right"); txt("/ " + (a[1] === Infinity ? "∞" : a[1]), W - 112, H - 174, 18, "rgba(255,255,255,.8)", "left"); }
+  const a = ammo[gun]; if (reloadT > 0) txt("lädt…", W - 70, H - 40, 26, "#ffe45a"); else { txt(a[0] + "", W - 86, H - 42, 34, a[0] === 0 ? "#ff5a5a" : "#fff", "right"); txt("/ " + (a[1] === Infinity ? "∞" : a[1]), W - 80, H - 38, 18, "rgba(255,255,255,.8)", "left"); }
   // Waffen
   for (const b of gunBtns()) { const ok = LEVELS[lvl].guns.includes(b.k), on = b.k === gun; g.fillStyle = on ? "rgba(255,255,255,.3)" : "rgba(0,0,0,.45)"; rr(b.x, b.y, b.w, b.h, 12); g.fill(); if (on) { g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke(); } txt((ok ? "" : "🔒") + GUNS[b.k].name, b.x + b.w / 2, b.y + b.h / 2 + 1, 15, ok ? "#fff" : "rgba(255,255,255,.4)", "center", false); }
   // FEUER
-  const f = btnFire(); g.fillStyle = inp.fire ? "rgba(255,60,80,.85)" : "rgba(224,32,46,.6)"; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = "rgba(255,255,255,.7)"; g.stroke(); txt("FEUER", f.x, f.y + 1, f.r * .36, "#fff", "center", false);
   // Joystick
   const jx = joy ? joy.x0 : 100, jy = joy ? joy.y0 : H - 100; g.globalAlpha = joy ? .9 : .45; g.fillStyle = "rgba(255,255,255,.1)"; g.beginPath(); g.arc(jx, jy, 60, 0, 7); g.fill(); g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 3; g.stroke();
   let kx = 0, ky = 0; if (joy) { const dx = joy.x - joy.x0, dy = joy.y - joy.y0, l = Math.hypot(dx, dy) || 1, m = Math.min(60, l); kx = dx / l * m; ky = dy / l * m; } g.fillStyle = "rgba(255,255,255,.5)"; g.beginPath(); g.arc(jx + kx, jy + ky, 26, 0, 7); g.fill(); g.globalAlpha = 1;
