@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Hubert Jump</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;font-family:system-ui,Roboto,Arial,sans-serif;background:#1b1430}
+#stage{position:absolute;left:50%;top:50%;width:800px;height:370px;transform-origin:0 0;overflow:hidden}
+#c{position:absolute;left:0;top:0;width:800px;height:370px}
+#turn{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font-size:20px;text-align:center;background:#1b1430;z-index:5}
+#turn.need{display:flex}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="turn">📱↻<br>Handy bitte quer halten</div>
