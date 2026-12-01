@@ -44,13 +44,13 @@ function drawFlyer(g, x, y, s, o = {}) { g.save(); g.translate(x, y); g.rotate(o
 // ---------- Spiel
 let G = null, mode = "title", paused = false, overT = 0, cam = 0, fx = [], obs = [], items = [], foes = [], hold = false, shakeT = 0;
 const PX = 210, FS = 1.25, FLOOR = 352;
-function newGame() { G = { y: 170, vy: 0, score: 0, coins: 0, sp: 3.3, gap: 158, next: 520, dead: 0, deadT: 0, shield: 0, rec: false, laughed: false, t: 0, rot: 0 };
+function newGame() { G = { y: 170, vy: 0, score: 0, coins: 0, sp: 3.3, gap: 178, next: 900, dead: 0, deadT: 0, shield: 0, rec: false, laughed: false, t: 0, rot: 0 };
   obs = []; items = []; foes = []; fx = []; cam = 0; mode = "play"; paused = false; startMusic(); setTimeout(() => sayC(LINES_D.start, 3), 300); }
 function spawnObs() { const g = G, gap = g.gap, cy = 70 + gap / 2 + Math.random() * (FLOOR - 140 - gap), x = cam + 860;
   obs.push({ x, top: cy - gap / 2, bot: cy + gap / 2, k: Math.random() * 6 | 0, done: false });
   if (Math.random() < .7) for (let i = 0; i < 3; i++) items.push({ k: "coin", x: x + 130 + i * 26, y: cy + Math.sin(i) * 10 });
   else if (Math.random() < .35) items.push({ k: "ink", x: x + 150, y: cy });
-  if (g.score > 4 && Math.random() < .35 + Math.min(.3, g.score / 100)) foes.push({ x: x + 140, y: cy + (Math.random() - .5) * 30, by: cy, t: Math.random() * 9, vx: -.8 - Math.random() * 1.2, happy: 0 }); }
+  if (g.score > 4 && Math.random() < .35 + Math.min(.3, g.score / 100)) { const fy = cy + (Math.random() < .5 ? -1 : 1) * (gap / 2 - 30); foes.push({ x: x + 150, y: fy, by: fy, t: Math.random() * 9, vx: -.8 - Math.random() * 1.2, happy: 0 }); } }
 function crash() { const g = G; if (g.dead) return; if (g.shield > 0) return; g.dead = 1; g.deadT = 0; g.vy = -6; shakeT = 16; sThud(); mOn = false; setTimeout(() => sayC(LINES_D.dumm, 3), 450); }
 function update() { frame++;
   if (mode !== "play") { overT++; cam += 1.4; return; }
@@ -59,14 +59,15 @@ function update() { frame++;
   for (const f of fx) { f.life--; if (f.vx !== undefined) { f.x += f.vx; f.y += f.vy; f.vy += .2; } } fx = fx.filter(f => f.life > 0);
   if (g.dead) { g.deadT++; g.vy += .5; g.y = Math.min(FLOOR - 10, g.y + g.vy); g.rot += .12; if (g.deadT > 90) { mode = "over"; overT = 0; if (g.score > best) { best = g.score; g.rec = true; saveBest(); } } return; }
   // Flug: Halten gibt Schub
-  if (hold) { g.vy -= .62; if (g.t % 6 === 0) sBuzz(); } else g.vy += .42; g.vy = Math.max(-6.4, Math.min(7.5, g.vy)); g.y += g.vy; g.rot = g.vy * .045;
+  if (g.t < 70 && !g.tapped) { g.vy = Math.sin(g.t * .1) * .6; } // Start: schwebt, bis du tippst
+  else if (hold) { g.vy -= .36; if (g.t % 6 === 0) sBuzz(); } else g.vy += .24; g.vy = Math.max(-5, Math.min(4.8, g.vy)); g.y += g.vy; g.rot = g.vy * .05;
   if (g.y < 46) { g.y = 46; g.vy = Math.max(0, g.vy); }
   if (g.y > FLOOR - 24) { if (g.shield > 0) { g.y = FLOOR - 24; g.vy = -5; } else { crash(); return; } }
   if (g.shield > 0) g.shield--;
-  g.sp = Math.min(6.4, 3.3 + g.score * .055); g.gap = Math.max(118, 158 - g.score * 1.2); cam += g.sp;
-  if (cam + 860 > g.next) { spawnObs(); g.next += Math.max(220, 290 - g.score * 1.5); }
+  g.sp = Math.min(5.8, 3 + g.score * .045); g.gap = Math.max(132, 178 - g.score * 1.1); cam += g.sp;
+  if (cam + 860 > g.next) { spawnObs(); g.next = cam + 860 + Math.max(240, 300 - g.score * 1.5); }
   // Hitbox von Conrad (großzügig)
-  const hx = cam + PX, hy = g.y - 16, hw = 20, hh = 30;
+  const hx = cam + PX, hy = g.y - 16, hw = 17, hh = 26;
   for (const o of obs) { if (!o.done && o.x < hx - 40) { o.done = true; g.score++; tone(880, 1320, .08, .04, "square"); if (g.score > best && best > 0 && !g.laughed) { g.laughed = true; sayC(LINES_D.lache, 3); addPts(PX, g.y - 90, "Neuer Rekord!"); } else if (g.score % 15 === 0) sayC(Math.random() < .5 ? LINES_D.lache : LINES_D.angst, 1); }
     const lampHit = hx + hw > o.x - 10 && hx - hw < o.x + 10 && hy + hh > o.bot, lampHead = hx + hw > o.x + 10 && hx - hw < o.x + 54 && hy + hh > o.bot - 38 && hy - hh < o.bot - 20;
     const signHit = hx + hw > o.x - 48 && hx - hw < o.x + 48 && hy - hh < o.top;
@@ -74,10 +75,11 @@ function update() { frame++;
   obs = obs.filter(o => o.x > cam - 140);
   for (const it of items) { if (it.got) continue; if (Math.abs(it.x - hx) < 26 && Math.abs(it.y - hy) < 40) { it.got = 1; if (it.k === "coin") { g.coins++; sCoin(); } else { g.shield = 300; sPower(); addPts(PX, g.y - 90, "Unverwundbar!"); if (Math.random() < .6) sayC(LINES_D.lache, 2); } } }
   items = items.filter(it => !it.got && it.x > cam - 40);
-  for (const f of foes) { f.t += .12; f.x += f.vx; f.y = f.by + Math.sin(f.t) * 26; if (f.happy) { f.y -= (f.happy++) * .6; continue; }
-    if (Math.abs(f.x - hx) < 30 && Math.abs(f.y - hy) < 34) { if (g.shield > 0) { f.happy = 1; noise(.12, .1, 600); g.coins += 2; addPts(f.x - cam, f.y - 30, "+2 €"); } else { crash(); return; } } }
+  for (const f of foes) { f.t += .12; f.x += f.vx; f.y = f.by + Math.sin(f.t) * 12; if (f.happy) { f.y -= (f.happy++) * .6; continue; }
+    if (Math.abs(f.x - hx) < 26 && Math.abs(f.y - hy) < 30) { if (g.shield > 0) { f.happy = 1; noise(.12, .1, 600); g.coins += 2; addPts(f.x - cam, f.y - 30, "+2 €"); } else { crash(); return; } } }
   foes = foes.filter(f => f.x > cam - 60 && f.happy < 80);
   if (hold && g.t % 2 === 0) fx.push({ x: hx - 70, y: g.y - 6 + Math.random() * 8, vx: -2 - Math.random() * 2, vy: .4 + Math.random(), life: 30, col: ["#14141e", "#2a5ad8", "#d0202e"][(Math.random() * 3) | 0] }); }
+function boost() { const g = G; if (!g || g.dead) return; g.tapped = true; g.vy = Math.min(g.vy, -3.4); sBuzz(); }
 function addPts(x, y, s) { fx.push({ t: "pts", x: x + cam, y, s, life: 70 }); }
 // ---------- Zeichnen
 function txt(s, x, y, size, col = "#fff", al = "center", ol = OL) { c.font = "900 " + size + "px system-ui, Roboto, Arial, sans-serif"; c.textAlign = al; c.textBaseline = "middle"; c.lineJoin = "round"; if (ol) { c.lineWidth = size / 4; c.strokeStyle = ol; c.strokeText(s, x, y); } c.fillStyle = col; c.fillText(s, x, y); }
@@ -97,7 +99,7 @@ function drawPlay() { const g = G; c.save(); if (shakeT > 0) c.translate((Math.r
   pill(340, 8, 120, 42, 20, "rgba(0,0,0,.5)", null); txt("" + g.score, 400, 30, 28, "#fff", "center", null);
   pill(12, 8, 104, 32, 16, "rgba(0,0,0,.5)", null); drawCoinE(c, 32, 24, 1.6); txt("" + g.coins, 74, 25, 17, "#ffe45a", "center", null);
   pill(W - 52, 6, 42, 38, 12, "rgba(255,255,255,.85)"); txt("II", W - 31, 26, 15, OL, "center", null);
-  if (g.t < 200) { c.globalAlpha = Math.min(1, (200 - g.t) / 40); pill(250, 318, 300, 34, 16, "rgba(10,6,20,.7)", null); txt("Finger halten = Gas geben", 400, 335, 15, "#fff", "center", null); c.globalAlpha = 1; }
+  if (g.t < 260) { c.globalAlpha = Math.min(1, (260 - g.t) / 40); pill(250, 318, 300, 34, 16, "rgba(10,6,20,.7)", null); txt("Tippen = Schub · Halten = mehr Gas", 400, 335, 15, "#fff", "center", null); c.globalAlpha = 1; }
   drawBubble();
   if (paused) { c.fillStyle = "rgba(10,6,20,.75)"; c.fillRect(0, 0, W, H); txt("Pause", 400, 80, 46); ["▶ Weiter", "↺ Neu starten", "⌂ Startbild"].forEach((l, i) => { pill(290, 120 + i * 58, 220, 46, 23, "#fff"); txt(l, 400, 144 + i * 58, 20, OL, "center", null); }); } }
 function drawTitle() { drawScene(); c.fillStyle = "rgba(10,6,20,.35)"; c.fillRect(0, 0, W, H);
@@ -120,9 +122,9 @@ function render() { c.setTransform(D, 0, 0, D, 0, 0); c.imageSmoothingEnabled = 
 // ---------- Eingabe
 const ptr = new Set();
 function stageXY(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; }
-cv.addEventListener("pointerdown", e => { ac(); unlockSpeech(); const [x, y] = stageXY(e); if (mode !== "play" || paused) { tap(x, y); return; } if (x > W - 60 && y < 50) { paused = true; hold = false; return; } ptr.add(e.pointerId); hold = true; });
+cv.addEventListener("pointerdown", e => { ac(); unlockSpeech(); const [x, y] = stageXY(e); if (mode !== "play" || paused) { tap(x, y); return; } if (x > W - 60 && y < 50) { paused = true; hold = false; return; } ptr.add(e.pointerId); hold = true; boost(); });
 const upP = e => { ptr.delete(e.pointerId); hold = ptr.size > 0; }; cv.addEventListener("pointerup", upP); cv.addEventListener("pointercancel", upP);
-addEventListener("keydown", e => { ac(); if (e.key === " " || e.key === "ArrowUp") { if (mode === "play" && !paused) hold = true; else if (!e.repeat) tap(400, 218); e.preventDefault(); } if (e.key === "Escape") window.pjBack(); });
+addEventListener("keydown", e => { ac(); if (e.key === " " || e.key === "ArrowUp") { if (mode === "play" && !paused) { if (!hold) boost(); hold = true; } else if (!e.repeat) tap(400, 218); e.preventDefault(); } if (e.key === "Escape") window.pjBack(); });
 addEventListener("keyup", e => { if (e.key === " " || e.key === "ArrowUp") hold = false; });
 function tap(x, y) {
   if (mode === "title") { if (x < 130 && y < 56) { location.href = "index.html"; return; } if (x > W - 64 && y < 60) { musicOn = !musicOn; return; } if (y > 180 && y < 256 && x > 290 && x < 510) { newGame(); return; } if (x < 300 && y > 150) sayC(LINES_D.lache, 2); return; }
