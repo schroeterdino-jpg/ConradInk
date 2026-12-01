@@ -1,4 +1,4 @@
-// KIEZ-KRIEG – Conrads Ego-Shooter (Comic-Look, kein Blut)
+// KIEZ-KRIEG – Conrads Ego-Shooter (Comic-Look, mit Blut)
 import * as THREE from "three";
 import { canvasTex, brickTex, asphaltTex, neonTex } from "./tex.js";
 import { toon, outline, makeThug } from "./models.js";
@@ -30,6 +30,7 @@ const SND = {
   ko() { tone(600, 120, .35, .3, "triangle"); tone(900, 1300, .12, .15, "sine", .3); tone(1300, 1700, .12, .15, "sine", .4); },
   wave() { [523, 659, 784].forEach((f, i) => tone(f, f, .18, .2, "square", i * .12)); }, win() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, f, .2, .22, "square", i * .14)); },
   boom() { noise(1.6, 1.5, 420); tone(90, 24, 1.1, 1.3, "sine"); noise(.35, .9, 2200); noise(1.2, .4, 160, "lowpass", .2); }, bounce() { tone(520, 430, .05, .14, "square"); },
+  slash() { noise(.12, .3, 4000, "bandpass"); tone(1200, 400, .1, .06, "sawtooth"); },
   over() { [392, 330, 262, 196].forEach((f, i) => tone(f, f * .97, .3, .25, "triangle", i * .22)); },
 };
 // ---------------- Conrads Stimme + Sprechblase
@@ -72,7 +73,10 @@ function B(x0, x1, y0, y1, z0, z1, cover = false) { const b = { x0, x1, y0, y1, 
 function mesh(geo, mat, x, y, z, ol = 1.03) { const m = ol ? outline(new THREE.Mesh(geo, mat), ol) : new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; S.add(m); return m; }
 function solid(w, h, d, mat, x, z, y = 0, cover = true, ol = 1.03) { mesh(new THREE.BoxGeometry(w, h, d), mat, x, y + h / 2, z, ol); B(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, cover && h > .8); }
 function crate(x, z, s = 1, y = 0) { solid(s, s, s, toon(0xffffff, { map: crateTex }), x, z, y); }
-function barrel(x, z, col = 0xc83a2a) { mesh(new THREE.CylinderGeometry(.42, .42, 1.2, 16), toon(col), x, .6, z, 1.04); B(x - .42, x + .42, 0, 1.2, z - .42, z + .42, true); }
+let barrels = [];
+function barrel(x, z, col = 0xc83a2a) { const m = mesh(new THREE.CylinderGeometry(.42, .42, 1.2, 16), toon(col), x, .6, z, 1.04); const b = B(x - .42, x + .42, 0, 1.2, z - .42, z + .42, true);
+  if (col === 0xc83a2a) { const band = new THREE.Mesh(new THREE.CylinderGeometry(.43, .43, .16, 16), toon(0xffd030)); band.position.y = .1; m.add(band); barrels.push({ x, z, m, b, alive: true, fuse: 0 }); } }
+function blowBarrel(br) { if (!br.alive) return; br.alive = false; S.remove(br.m); boxes = boxes.filter(b => b !== br.b); covers = covers.filter(b => b !== br.b); explode(new THREE.Vector3(br.x, .3, br.z)); }
 function neon(txt, col, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .8), new THREE.MeshBasicMaterial({ map: neonTex(txt, col), toneMapped: false })); m.position.set(x, y, z); m.rotation.y = ry; S.add(m); const l = new THREE.PointLight(new THREE.Color(col), 18, 10, 1.4); l.position.set(x + Math.sin(ry) * .8, y, z + Math.cos(ry) * .8); S.add(l); }
 function walls(x0, x1, z0, z1, h, mat) { bounds = { x0, x1, z0, z1 }; const t = .8;
   for (const [w, d, x, z] of [[x1 - x0 + 2 * t, t, (x0 + x1) / 2, z0 - t / 2], [x1 - x0 + 2 * t, t, (x0 + x1) / 2, z1 + t / 2], [t, z1 - z0, x0 - t / 2, (z0 + z1) / 2], [t, z1 - z0, x1 + t / 2, (z0 + z1) / 2]]) { if (mat) mesh(new THREE.BoxGeometry(w, h, d), mat, x, h / 2, z, 0); B(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2); } }
@@ -80,7 +84,7 @@ function floor(w, d, mat, x, z) { const f = new THREE.Mesh(new THREE.PlaneGeomet
 function shadowLight(col, int, pos, tgt, size) { const l = new THREE.DirectionalLight(col, int); l.position.set(...pos); l.target.position.set(...tgt); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); const c = l.shadow.camera; c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 80; l.shadow.bias = -.002; S.add(l, l.target); }
 
 const LEVELS = [
-  { name: "Kiez-Hinterhof", waves: [["thug", "thug", "thug"], ["thug", "thug", "thug", "thug"], ["thug", "thug", "amt", "thug", "amt"]], guns: ["p"],
+  { name: "Kiez-Hinterhof", waves: [["thug", "thug", "thug"], ["thug", "knife", "thug", "thug"], ["thug", "thug", "amt", "knife", "amt"]], guns: ["p"],
     build() { S.background = new THREE.Color(0x120c24); S.fog = new THREE.Fog(0x1a1030, 10, 42); S.add(new THREE.HemisphereLight(0xa89aff, 0x302028, 2.2));
       floor(14, 50, new THREE.MeshStandardMaterial({ map: asphaltTex([3, 10]), roughness: .85 }), 0, -18);
       const bm = new THREE.MeshStandardMaterial({ map: brickTex([12, 2]), roughness: .9 }); walls(-6, 6, -42, 6, 9, null);
@@ -92,7 +96,7 @@ const LEVELS = [
       solid(2.2, 1.5, 1.2, toon(0x2a6a4a), -4.2, -8); crate(3.9, -5); crate(4.4, -6.1); crate(4, -5.4, .8, 1); barrel(-3.6, -15); barrel(-2.8, -15.7);
       solid(4.5, 1.3, .5, toon(0x5a5a68), 1.2, -20); crate(-3.2, -27); crate(-2.2, -27.3); solid(2.2, 1.5, 1.2, toon(0x6a2a3a), 3.5, -31); barrel(3.4, -12, 0x2a5ac8); crate(-4, -35); solid(4, 1.2, .5, toon(0x5a5a68), -.5, -37);
       spawns = [[-4, -40], [0, -40], [4, -40], [4.5, -30], [-4.5, -32], [-4.5, -22], [4.5, -24]]; return { x: 0, z: 3, yaw: 0 }; } },
-  { name: "Hafen-Lagerhalle", waves: [["thug", "thug", "thug", "thug"], ["thug", "amt", "thug", "amt", "thug"], ["thug", "thug", "amt", "thug", "thug", "amt"]], guns: ["p", "s"],
+  { name: "Hafen-Lagerhalle", waves: [["thug", "thug", "knife", "thug"], ["thug", "amt", "knife", "amt", "thug"], ["thug", "knife", "amt", "thug", "knife", "amt"]], guns: ["p", "s"],
     build() { S.background = new THREE.Color(0x1a2028); S.fog = new THREE.Fog(0x1a2028, 14, 50); S.add(new THREE.HemisphereLight(0xc8d8ff, 0x403830, 2.4));
       floor(32, 34, new THREE.MeshStandardMaterial({ map: concTex([4, 4]), roughness: .8 }), 0, -12); walls(-15, 15, -28, 4, 10, null);
       const wm = new THREE.MeshStandardMaterial({ map: hallWallTex([8, 1]), roughness: .8 });
@@ -105,7 +109,7 @@ const LEVELS = [
       crate(-4, -3); crate(-3, -3.4); crate(4, -6); crate(4.2, -7.1); crate(4.1, -6.5, 1, 1); crate(-11, -15); crate(-10, -15.2); crate(0, -12); crate(1, -12.3); crate(.5, -12.1, 1, 1);
       barrel(-6, -13); barrel(-5.3, -13.6, 0x2a5ac8); barrel(12, -4); barrel(-12, -24, 0xe0a020); crate(5, -17); crate(-7, -24); solid(.8, 10, .8, toon(0x3a3a44), -5, -9, 0, false); solid(.8, 10, .8, toon(0x3a3a44), 5, -15, 0, false);
       spawns = [[-13, -26], [0, -26], [13, -26], [-13, -14], [13, -6], [-6, -26], [13, -18]]; return { x: 0, z: 2, yaw: 0 }; } },
-  { name: "Über den Dächern", waves: [["thug", "thug", "amt", "thug", "thug"], ["thug", "amt", "thug", "amt", "thug", "thug"], ["boss", "thug", "thug", "amt"]], guns: ["p", "s", "m"],
+  { name: "Über den Dächern", waves: [["thug", "knife", "amt", "thug", "thug"], ["thug", "amt", "knife", "amt", "knife", "thug"], ["boss", "thug", "knife", "amt"]], guns: ["p", "s", "m"],
     build() { S.background = new THREE.Color(0x2a1650); S.fog = new THREE.Fog(0x6a3060, 26, 90); S.add(new THREE.HemisphereLight(0xffb0c0, 0x403040, 2.2));
       floor(26, 34, new THREE.MeshStandardMaterial({ map: roofTex([6, 8]), roughness: .95 }), 0, -12); walls(-12, 12, -28, 4, 1, null);
       const pm = toon(0x8a6a6a); for (const [w, d, x, z] of [[25.6, .5, 0, -28.25], [25.6, .5, 0, 4.25], [.5, 32, -12.25, -12], [.5, 32, 12.25, -12]]) mesh(new THREE.BoxGeometry(w, 1, d), pm, x, .5, z);
@@ -131,9 +135,16 @@ function pushOut(p, r) { for (const b of boxes) { if (b.y1 < .35 || b.y0 > 1.6) 
 
 // ---------------- Spielzustand
 const GUNS = { p: { name: "Pistole", mag: 12, res: Infinity, dmg: 36, delay: .3, spread: .008, pel: 1, rel: 1.1, kick: 1 }, s: { name: "Schrot", mag: 6, res: 18, dmg: 15, delay: .85, spread: .065, pel: 8, rel: 1.6, kick: 1.8 }, m: { name: "MG", mag: 30, res: 90, dmg: 17, delay: .095, spread: .028, pel: 1, rel: 1.8, kick: .55 } };
-let mode = "title", T = 0, lvl = 0, wave = 0, waveT = 0, enemies = [], pl = null, ammo = {}, gun = "p", fireCD = 0, reloadT = 0, swapT = 0, kick = 0, flash = 0, pump = 0, shake = 0, hurtT = 0, hurtDir = 0, hitMark = 0, headMark = 0, banner = null, kills = 0, heads = 0, god = false, overT = 0, boss = null, paused = false, startT = 0, nextT = 0;
-let shotMode = false, autoOn = false; let best = 0; try { best = +localStorage.getItem("ck_shooter_lvl") || 0; } catch (e) { }
-function newLevel(n, fresh) { lvl = n; S = new THREE.Scene(); boxes = []; covers = []; fx = []; pickups = []; enemies = []; pools = []; grens = []; splats = []; throwT = 0; boss = null; S.add(cam); boomL = new THREE.PointLight(0xffa040, 0, 16, 1.4); S.add(boomL); boomT = 0;
+let mode = "title", T = 0, lvl = 0, wave = 0, waveT = 0, enemies = [], pl = null, ammo = {}, gun = "p", fireCD = 0, reloadT = 0, swapT = 0, kick = 0, flash = 0, pump = 0, shake = 0, hurtT = 0, hurtDir = 0, hitMark = 0, headMark = 0, banner = null, kills = 0, heads = 0, god = false, overT = 0, boss = null, paused = false, startT = 0, nextT = 0, levelT = 0, diff = 1, musicOn = true, mStep = 0, mNext = 0, lastStars = 0;
+const DM = [.55, 1, 1.4], HM = [.7, 1, 1.15], DNAME = ["Leicht", "Normal", "Schwer"], PAR = [150, 190, 230];
+let stars = [0, 0, 0]; try { diff = +(localStorage.getItem("ck_shooter_diff") ?? 1); musicOn = localStorage.getItem("ck_shooter_music") !== "0"; stars = JSON.parse(localStorage.getItem("ck_shooter_stars") || "[0,0,0]"); } catch (e) { }
+function save(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+function vib(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } }
+const hz = n => 440 * Math.pow(2, (n - 69) / 12), BASS = [[45, 45, 57, 45, 48, 45, 52, 50], [41, 41, 53, 41, 45, 41, 48, 47], [43, 43, 55, 43, 47, 43, 50, 48], [40, 40, 52, 40, 44, 40, 47, 45]];
+function music() { const a = AC; if (!a || !musicOn || mode !== "play" || paused) { mNext = 0; return; } const bpm = boss ? 148 : 120 + lvl * 8, st = 60 / bpm / 2; if (mNext < a.currentTime) mNext = a.currentTime + .05;
+  while (mNext < a.currentTime + .2) { const t0 = mNext - a.currentTime, s2 = mStep % 16, bar = (mStep >> 4) % 4, n = BASS[bar][s2 >> 1] - 12; if (s2 % 2 === 0) { tone(hz(n), hz(n), st * .85, .16, "triangle", t0); tone(hz(n + 12), hz(n + 12), st * .5, .035, "square", t0); } if (s2 % 8 === 0) tone(120, 38, .2, .42, "sine", t0); if (s2 % 8 === 4) noise(.14, .14, 2500, "highpass", t0); if (s2 % 2 === 1) noise(.03, .05, 8000, "highpass", t0); mStep++; mNext += st; } }
+let shotMode = false, autoOn = false, assistAlways = false; let best = 0; try { best = +localStorage.getItem("ck_shooter_lvl") || 0; } catch (e) { }
+function newLevel(n, fresh) { lvl = n; S = new THREE.Scene(); boxes = []; covers = []; fx = []; pickups = []; enemies = []; pools = []; grens = []; splats = []; throwT = 0; boss = null; barrels = []; levelT = 0; S.add(cam); boomL = new THREE.PointLight(0xffa040, 0, 16, 1.4); S.add(boomL); boomT = 0;
   const st = LEVELS[n].build(); if (fresh || !pl) { pl = { x: st.x, z: st.z, yaw: st.yaw, pitch: 0, hp: 100, bob: 0, vx: 0, vz: 0, crouch: false, eye: 1.6, gren: 3 }; ammo = { p: [12, Infinity], s: [6, 18], m: [30, 90] }; kills = 0; heads = 0; startT = T; } else { pl.x = st.x; pl.z = st.z; pl.yaw = st.yaw; pl.pitch = 0; pl.hp = Math.min(100, pl.hp + 40); pl.gren = Math.min(5, pl.gren + 2); }
   const gs = LEVELS[n].guns; if (!gs.includes(gun)) gun = "p"; if (n >= 1) ammo.s[1] = Math.max(ammo.s[1], 18); if (n >= 2) ammo.m[1] = Math.max(ammo.m[1], 90);
   wave = 0; waveT = 2.2; nextT = 0; banner = { t: 2.6, big: "Level " + (n + 1), small: LEVELS[n].name + (n === 1 ? " · Neue Waffe: Schrotflinte!" : n === 2 ? " · Neue Waffe: MG!" : "") }; mode = "play"; paused = false;
@@ -143,9 +154,10 @@ function spawnWave() { const list = LEVELS[lvl].waves[wave]; const sp = spawns.s
   banner = { t: 2, big: "Welle " + (wave + 1) + " / " + LEVELS[lvl].waves.length, small: list.includes("boss") ? "Billig-Toni kommt!" : "" }; SND.wave();
   if (wave === 0 && lvl === 0) banner.small = "Ziel auf die Gegner – Conrad schießt von selbst!";
   if (list.includes("boss")) setTimeout(() => say("Billig-Toni sticht billiger als du!", "t", true), 1200); else if (wave === 0) sayG("start", true); else sayG("wave", false, .5); }
-function spawnEnemy(kind, x, z, delay) { const isB = kind === "boss", m = makeThug(isB ? "toni" : kind); if (isB) m.scale.setScalar(1.5); m.position.set(x, 0, z); S.add(m);
+function spawnEnemy(kind, x, z, delay) { const isB = kind === "boss", isK = kind === "knife", m = makeThug(isB ? "toni" : isK ? "thug" : kind);
+  if (isK) { m.userData.gun.visible = false; const kn = new THREE.Group(); const blade = outline(new THREE.Mesh(new THREE.BoxGeometry(.03, .06, .38), toon(0xe0e4ec, { emissive: 0x222222 })), 1.15); blade.position.z = .2; kn.add(blade); const hd = new THREE.Mesh(new THREE.BoxGeometry(.05, .07, .14), toon(0x1a1a1a)); kn.add(hd); kn.position.set(0, 0, .5); m.userData.arm.add(kn); const band = new THREE.Mesh(new THREE.TorusGeometry(.27, .04, 6, 20), toon(0x1a1a1a)); band.rotation.x = Math.PI / 2; band.position.y = 1.9; m.add(band); } if (isB) m.scale.setScalar(1.5); m.position.set(x, 0, z); S.add(m);
   const mats = []; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && !mats.includes(o.material)) { o.material = o.material.clone(); mats.push(o.material); } });
-  const e = { m, kind, x, z, hp: isB ? 1600 : kind === "amt" ? 140 : 100, max: isB ? 1600 : kind === "amt" ? 140 : 100, r: isB ? .62 : .42, h: isB ? 3.1 : 2.1, sy: 1, st: "go", tx: x, tz: z, t: 0, shootCD: 1.5 + rnd() * 1.5 + delay, burst: 0, wait: delay, dead: 0, mats, flashT: 0, walk: rnd() * 6, cover: null, coverT: 0, stuck: 0, lx: x, lz: z, boss: isB, muz: 0 };
+  const e = { m, kind, x, z, hp: isB ? 1600 : kind === "amt" ? 140 : isK ? 70 : 100, max: isB ? 1600 : kind === "amt" ? 140 : isK ? 70 : 100, atk: 0, swing: 0, r: isB ? .62 : .42, h: isB ? 3.1 : 2.1, sy: 1, st: "go", tx: x, tz: z, t: 0, shootCD: 1.5 + rnd() * 1.5 + delay, burst: 0, wait: delay, dead: 0, mats, flashT: 0, walk: rnd() * 6, cover: null, coverT: 0, stuck: 0, lx: x, lz: z, boss: isB, muz: 0 };
   if (isB) { boss = e; e.m.userData.gun.scale.set(1.6, 1.6, 2.4); } enemies.push(e); }
 function chooseCover(e) { let bestC = null, bd = 1e9; for (const b of covers) { const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, dp = Math.hypot(cx - pl.x, cz - pl.z); if (dp < 5 || dp > 18) continue; const de = Math.hypot(cx - e.x, cz - e.z); if (de > 14) continue; if (enemies.some(o => o !== e && o.cover === b)) continue; if (de < bd) { bd = de; bestC = b; } }
   if (!bestC) return null; const cx = (bestC.x0 + bestC.x1) / 2, cz = (bestC.z0 + bestC.z1) / 2; let dx = cx - pl.x, dz = cz - pl.z; const l = Math.hypot(dx, dz); dx /= l; dz /= l; const ext = Math.abs(dx) * (bestC.x1 - bestC.x0) / 2 + Math.abs(dz) * (bestC.z1 - bestC.z0) / 2;
@@ -190,13 +202,14 @@ function tracer(a, b, col = 0xffe080) { const geo = new THREE.BufferGeometry().s
 function shoot() { const G = GUNS[gun], a = ammo[gun]; if (a[0] <= 0) { if (a[1] <= 0 && gun !== "p") { switchGun("p"); banner = { t: 1.4, big: "", small: "Keine Munition – Pistole!" }; return; } SND.click(); startReload(); fireCD = .3; return; }
   a[0]--; fireCD = G.delay; kick = Math.min(1.4, kick + G.kick); flash = 1; if (gun === "s") pump = 1; shake = Math.max(shake, gun === "s" ? .25 : .08); SND[gun]();
   pl.pitch = Math.min(1.1, pl.pitch + (gun === "s" ? .03 : gun === "m" ? .012 : .018));
-  cam.updateMatrixWorld(); const eye = new THREE.Vector3(pl.x, pl.eye, pl.z); const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); const muz = new THREE.Vector3(.22, -.16, -.6).applyQuaternion(cam.quaternion).add(eye);
+  cam.position.set(pl.x, pl.eye, pl.z); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld(); const eye = new THREE.Vector3(pl.x, pl.eye, pl.z); const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); const muz = new THREE.Vector3(.22, -.16, -.6).applyQuaternion(cam.quaternion).add(eye);
   let anyHit = false, anyHead = false;
   for (let i = 0; i < G.pel; i++) { const d = fwd.clone(); d.x += (rnd() - .5) * 2 * G.spread; d.y += (rnd() - .5) * 2 * G.spread; d.z += (rnd() - .5) * 2 * G.spread; d.normalize();
     // Zielhilfe: Gegner knapp neben dem Fadenkreuz zählt (nur 1. Kugel)
     let tW = rayWorld(eye, d, 80), hitE = null, hitH = false, tE = tW;
     for (const e of enemies) { if (e.dead || e.wait > 0) continue; const r = rayEnemy(eye, d, e, tE); if (r) { tE = r.t; hitE = e; hitH = r.head; } }
     if (!hitE && i === 0) { let bestA = .045; for (const e of enemies) { if (e.dead || e.wait > 0) continue; const tgt = new THREE.Vector3(e.x, e.h * .6, e.z), v = tgt.clone().sub(eye), dist = v.length(); v.normalize(); const ang = Math.acos(Math.max(-1, Math.min(1, v.dot(fwd)))); if (ang < bestA * Math.max(1, 6 / dist) && los(eye, tgt)) { bestA = ang; hitE = e; tE = dist; hitH = false; } } }
+    for (const br of barrels) { if (!br.alive) continue; const tb = rayBox(eye, d, br.b, tE + .01); if (tb <= tE + .005) { br.fuse = .05; hitE = null; tE = tb; tW = tb; break; } }
     const end = eye.clone().addScaledVector(d, Math.min(tE, 60)); if (i < 3) tracer(muz, end);
     if (hitE) { anyHit = true; if (hitH) anyHead = true; damage(hitE, G.dmg * (hitH ? 2 : 1), d, hitH, tE < 60 ? end : null); } else if (tW < 80) sprite(dustTex, end.x, end.y, end.z, .5, .3, { grow: 1.5 }); }
   if (anyHit) { hitMark = .18; if (anyHead) { headMark = .25; SND.head(); } else SND.hit(); }
@@ -216,13 +229,13 @@ function dropPickup(kind, x, z) { const gp = new THREE.Group();
 
 // ---------------- Gegner-KI
 function enemyShoot(e) { const eye = new THREE.Vector3(pl.x, pl.eye - .1, pl.z), from = new THREE.Vector3(e.x, e.h * .68, e.z); const d = Math.hypot(pl.x - e.x, pl.z - e.z);
-  const spd = Math.hypot(pl.vx, pl.vz), p = (e.boss ? .3 : Math.max(.14, Math.min(.5, .52 - d * .022 - spd * .05))) * (pl.crouch ? .6 : 1); const hit = rnd() < p;
+  const spd = Math.hypot(pl.vx, pl.vz), p = (e.boss ? .3 : Math.max(.14, Math.min(.5, .52 - d * .022 - spd * .05))) * (pl.crouch ? .6 : 1) * HM[diff]; const hit = rnd() < p;
   const miss = hit ? eye : eye.clone().add(new THREE.Vector3((rnd() - .5) * 2.4, (rnd() - .5) * 1.2, (rnd() - .5) * 2.4)); tracer(from, miss, 0xff9a40); e.muz = .06; SND.enemy(d);
-  if (hit && !god) { if (pl.hp < 40) sayG("hurt", false, .3); const dmg = e.boss ? 4 : e.kind === "amt" ? 5 : 6; pl.hp -= dmg; hurtT = .35; hurtDir = Math.atan2(e.x - pl.x, e.z - pl.z); addSplat(); shake = Math.max(shake, .15); SND.hurt(); if (pl.hp <= 0) gameOver(); } }
+  if (hit && !god) { if (pl.hp < 40) sayG("hurt", false, .3); const dmg = (e.boss ? 4 : e.kind === "amt" ? 5 : 6) * DM[diff]; pl.hp -= dmg; vib(25); hurtT = .35; hurtDir = Math.atan2(e.x - pl.x, e.z - pl.z); addSplat(); shake = Math.max(shake, .15); SND.hurt(); if (pl.hp <= 0) gameOver(); } }
 function addSplat() { const side = rnd() * 4 | 0; splats.push({ x: side === 0 ? rnd() * .2 : side === 1 ? .8 + rnd() * .2 : rnd(), y: side === 2 ? rnd() * .2 : side === 3 ? .8 + rnd() * .2 : rnd(), r: 30 + rnd() * 50, t: 2, seed: rnd() * 99 }); if (splats.length > 8) splats.shift(); }
 // ---------------- Handgranate
 function throwGren() { if (!pl || pl.gren <= 0 || throwT > 0 || mode !== "play" || paused) return; pl.gren--; throwT = .5; SND.click();
-  cam.updateMatrixWorld(); const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); const p0 = new THREE.Vector3(.25, -.1, -.5).applyQuaternion(cam.quaternion).add(new THREE.Vector3(pl.x, pl.eye, pl.z));
+  cam.position.set(pl.x, pl.eye, pl.z); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld(); const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); const p0 = new THREE.Vector3(.25, -.1, -.5).applyQuaternion(cam.quaternion).add(new THREE.Vector3(pl.x, pl.eye, pl.z));
   const m = new THREE.Group(); const body = outline(new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 10), toon(0x3a5a2a)), 1.1); body.scale.y = 1.2; m.add(body); const tp = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .06, 8), toon(0x9a9aa4)); tp.position.y = .12; m.add(tp); const lev = new THREE.Mesh(new THREE.BoxGeometry(.02, .12, .03), toon(0x9a9aa4)); lev.position.set(.05, .07, 0); lev.rotation.z = -.4; m.add(lev);
   m.position.copy(p0); S.add(m); const v = fwd.multiplyScalar(13); v.y += 3.5; grens.push({ m, v, t: 2.2 }); }
 function updGren(dt) { for (const gr of grens) { gr.t -= dt; gr.v.y -= 16 * dt; const p = gr.m.position, old = p.clone(); p.addScaledVector(gr.v, dt); gr.m.rotation.x += dt * 8; gr.m.rotation.z += dt * 5;
@@ -233,6 +246,7 @@ function explode(p) { SND.boom(); shake = Math.max(shake, .9); const R0 = 5.5;
   sprite(fireTex, p.x, p.y + .7, p.z, 2.4, .45, { grow: 3.5 }); sprite(fireTex, p.x + .4, p.y + 1.1, p.z - .3, 1.6, .35, { grow: 4 });
   for (let i = 0; i < 10; i++) sprite(smokeTex, p.x + (rnd() - .5) * 1.8, p.y + .4 + rnd() * 1.2, p.z + (rnd() - .5) * 1.8, 1.4 + rnd(), 1.8 + rnd(), { grow: .7, rise: .7 + rnd() * .5 });
   for (let i = 0; i < 14; i++) sprite(dustTex, p.x, p.y + .3, p.z, .2, .6 + rnd() * .4, { v: new THREE.Vector3((rnd() - .5) * 11, 3 + rnd() * 6, (rnd() - .5) * 11), noBlood: true });
+  for (const br of barrels) if (br.alive && !br.fuse && Math.hypot(br.x - p.x, br.z - p.z) < 3.4) br.fuse = .2; vib(90);
   boomL.position.set(p.x, p.y + 1, p.z); boomT = .3; decal(scorchTex, p.x, p.z, 3.4);
   for (const e of enemies) { if (e.dead || e.wait > 0) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (d > R0) continue; const dir = new THREE.Vector3(e.x - p.x, 0, e.z - p.z).normalize(); e.hp -= 40 + 260 * (1 - d / R0); e.flashT = .15; bloodBurst(e.x, e.h * .6, e.z, dir, 14); if (rnd() < .6) decal(bloodTex, e.x + dir.x, e.z + dir.z, .6 + rnd() * .5); if (e.hp <= 0) die(e, false, { x: p.x, z: p.z, f: 8 * (1 - d / R0) + 3 }); else if (e.st === "hide") e.coverT = 0; }
   const dp = Math.hypot(pl.x - p.x, pl.z - p.z); if (dp < R0 * .8 && !god) { pl.hp -= 55 * (1 - dp / (R0 * .8)); hurtT = .6; hurtDir = Math.atan2(p.x - pl.x, p.z - pl.z); addSplat(); addSplat(); SND.hurt(); if (pl.hp <= 0) gameOver(); } }
@@ -246,7 +260,8 @@ function updEnemy(e, dt) { const m = e.m;
   e.t += dt; e.shootCD -= dt; e.coverT -= dt; e.flashT -= dt; e.muz -= dt;
   const dxp = pl.x - e.x, dzp = pl.z - e.z, dist = Math.hypot(dxp, dzp); const eyeE = new THREE.Vector3(e.x, e.h * .7 * e.sy, e.z), eyeP = new THREE.Vector3(pl.x, pl.eye - .05, pl.z); const see = los(eyeE, eyeP) || los(new THREE.Vector3(e.x, e.h * .7, e.z), eyeP);
   // Zustände: go (zur Deckung / zum Spieler), hide (hinter Deckung), peek (rausgucken + schießen), fight (frei kämpfen)
-  if (e.boss) { e.st = "fight"; e.tx = pl.x - dxp / dist * 8 + Math.cos(e.t * .7) * 3; e.tz = pl.z - dzp / dist * 8 + Math.sin(e.t * .7) * 3; }
+  if (e.kind === "knife") { e.st = "rush"; e.tx = pl.x; e.tz = pl.z; e.atk -= dt; if (dist < 1.6 && e.atk <= 0) { e.atk = .9; e.swing = .3; SND.slash(); if (!god && rnd() < .75 * HM[diff]) { pl.hp -= 12 * DM[diff]; hurtT = .45; hurtDir = Math.atan2(e.x - pl.x, e.z - pl.z); addSplat(); shake = Math.max(shake, .3); vib(50); SND.hurt(); if (pl.hp <= 0) gameOver(); } } }
+  else if (e.boss) { e.st = "fight"; e.tx = pl.x - dxp / dist * 8 + Math.cos(e.t * .7) * 3; e.tz = pl.z - dzp / dist * 8 + Math.sin(e.t * .7) * 3; }
   else if (e.st === "go") { if (!e.cover || e.coverT < -6) { e.cover = chooseCover(e); e.coverT = 0; } if (e.cover) { e.tx = e.cover.x; e.tz = e.cover.z; if (Math.hypot(e.x - e.tx, e.z - e.tz) < .5) { e.st = "hide"; e.coverT = 1 + rnd() * 1.5; } } else { e.st = "fight"; } }
   else if (e.st === "hide") { e.tx = e.cover.x; e.tz = e.cover.z; if (e.coverT <= 0) { e.st = "peek"; e.coverT = 1.6 + rnd() * 1.2; const s = rnd() < .5 ? -1 : 1; e.px = e.cover.x + e.cover.px * s * 1.3; e.pz = e.cover.z + e.cover.pz * s * 1.3; e.shootCD = Math.min(e.shootCD, .35); } if (Math.hypot(pl.x - e.cover.x, pl.z - e.cover.z) < 3.5) { e.st = "fight"; } }
   else if (e.st === "peek") { e.tx = e.px; e.tz = e.pz; if (e.coverT <= 0) { e.st = "hide"; e.coverT = 1.2 + rnd() * 1.8; if (rnd() < .25) { e.st = "go"; e.cover = null; } } }
@@ -254,19 +269,19 @@ function updEnemy(e, dt) { const m = e.m;
   // Ducken hinter niedriger Deckung
   const tgtSy = e.st === "hide" && e.cover && e.cover.low ? .62 : 1; e.sy += (tgtSy - e.sy) * Math.min(1, dt * 8); m.scale.y = (e.boss ? 1.5 : 1) * e.sy; e.h = (e.boss ? 3.1 : 2.1) * e.sy;
   // Laufen
-  let mx = e.tx - e.x, mz = e.tz - e.z; const ml = Math.hypot(mx, mz), sp = e.boss ? 1.6 : e.st === "go" ? 3.4 : 2.4; let moving = false;
-  if (ml > .25) { const st = Math.min(ml, sp * dt); e.x += mx / ml * st; e.z += mz / ml * st; moving = true; }
+  let mx = e.tx - e.x, mz = e.tz - e.z; const ml = Math.hypot(mx, mz), sp = e.kind === "knife" ? 5 : e.boss ? 1.6 : e.st === "go" ? 3.4 : 2.4; let moving = false;
+  if (ml > (e.kind === "knife" ? 1.1 : .25)) { const st = Math.min(ml, sp * dt); e.x += mx / ml * st; e.z += mz / ml * st; moving = true; }
   for (const o of enemies) if (o !== e && !o.dead) { const ox = e.x - o.x, oz = e.z - o.z, d2 = ox * ox + oz * oz, rr = e.r + o.r; if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2); e.x += ox / d * (rr - d) * .5; e.z += oz / d * (rr - d) * .5; } }
   const p = { x: e.x, z: e.z }; pushOut(p, e.r); e.x = Math.max(bounds.x0 + e.r, Math.min(bounds.x1 - e.r, p.x)); e.z = Math.max(bounds.z0 + e.r, Math.min(bounds.z1 - e.r, p.z));
   if (e.t % 1 < dt) { if (moving && Math.hypot(e.x - e.lx, e.z - e.lz) < .3) { e.cover = null; e.st = "fight"; e.ftx = e.x + (rnd() - .5) * 6; e.ftz = e.z + (rnd() - .5) * 6; e.ft = 1.5; } e.lx = e.x; e.lz = e.z; }
   m.position.set(e.x, 0, e.z); m.rotation.set(0, Math.atan2(dxp, dzp), 0);
   e.walk += moving ? dt * 11 : 0; const legs = m.userData.legs; if (legs) { let j = 0; for (const l of legs) if (l.geometry && l.geometry.type === "CapsuleGeometry") { l.rotation.x = moving ? Math.sin(e.walk + j * Math.PI) * .5 : 0; j++; } }
-  const arm = m.userData.arm; if (arm) arm.rotation.x = -Math.atan2(1.55 - e.h * .68, dist) * .8;
+  const arm = m.userData.arm; if (arm) { arm.rotation.x = -Math.atan2(1.55 - e.h * .68, dist) * .8; if (e.swing > 0) { e.swing -= dt; arm.rotation.x = -1.3 + (1 - e.swing / .3) * 2; } }
   // Treffer-Aufblitzen
   const fl = e.flashT > 0 ? 1 : 0; for (const mt of e.mats) mt.emissive.setRGB(fl * .7, fl * .04, fl * .04);
   if (e.muz > 0 && !e.muzS) { const gp = new THREE.Vector3(0, 0, .2); m.userData.gun.localToWorld(gp); e.muzS = sprite(flashTex, gp.x, gp.y, gp.z, e.boss ? .9 : .55, .06); setTimeout(() => e.muzS = null, 60); }
   // Schießen
-  const canShoot = see && dist < 30 && (e.st === "peek" || e.st === "fight");
+  const canShoot = e.kind !== "knife" && see && dist < 30 && (e.st === "peek" || e.st === "fight");
   if (canShoot && e.shootCD <= 0) { if (e.boss) { if (e.burst <= 0) e.burst = 7; enemyShoot(e); e.burst--; e.shootCD = e.burst > 0 ? .11 : 1.4 + rnd(); } else { enemyShoot(e); e.shootCD = (e.kind === "amt" ? .55 : .7) + rnd() * .7; if (rnd() < .3) e.shootCD += 1; } }
   if (e.boss && rnd() < .004) say(pick(["Billig-Toni sticht billiger als du!", "Dein Studio gehört bald mir!", "Halt still, ich mach dir ein Billig-Tattoo!"]), "t"); }
 
@@ -274,6 +289,8 @@ function updEnemy(e, dt) { const m = e.m;
 function sightTarget(dt) { const eye = new THREE.Vector3(pl.x, pl.eye, pl.z), fwd = new THREE.Vector3(-Math.sin(pl.yaw) * Math.cos(pl.pitch), Math.sin(pl.pitch), -Math.cos(pl.yaw) * Math.cos(pl.pitch)); let best = null, bA = 1e9;
   for (const e of enemies) { if (e.dead || e.wait > 0) continue; const tgt = new THREE.Vector3(e.x, e.h * .6, e.z), v = tgt.clone().sub(eye), dist = v.length(); v.normalize(); const ang = Math.acos(Math.max(-1, Math.min(1, v.dot(fwd)))); const lim = .2 * Math.max(1, 5 / dist); if (dist < 26 && ang < lim && ang < bA && los(eye, tgt)) { bA = ang; best = { e, v, dist, ang }; } }
   if (!best) return false;
+  const looking = assistAlways || !!mdown || Object.values(touches).some(o => o.kind === "look");
+  if (!looking) return best.ang < .035 * Math.max(1, 6 / best.dist);
   // Magnet: Fadenkreuz zieht sanft zum Gegner
   const ty = Math.atan2(-best.v.x, -best.v.z), tp = Math.asin(best.v.y); let dy = ty - pl.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const k = Math.min(1, dt * 3.2); pl.yaw += dy * k; pl.pitch += (tp - pl.pitch) * k;
   return best.ang < .05 * Math.max(1, 6 / best.dist); }
@@ -299,16 +316,18 @@ function update(dt) { if (shotMode) return; T += dt; if (bubble) { bubble.t -= d
       if (q.kind === "gren") { pl.gren = Math.min(5, pl.gren + 1); banner = { t: 1.2, big: "", small: "+1 Handgranate" }; } else if (q.kind === "cafe") { pl.hp = Math.min(100, pl.hp + 25); sayG("kaffee", false, .8); } else { if (LEVELS[lvl].guns.includes("m")) ammo.m[1] += 30; if (LEVELS[lvl].guns.includes("s")) ammo.s[1] += 6; ammo.p[0] = Math.max(ammo.p[0], 0); } } }
   pickups = pickups.filter(q => !q.taken);
   // Effekte
-  updGren(dt); boomT -= dt; boomL.intensity = boomT > 0 ? 140 * boomT / .3 : 0; throwT -= dt;
+  updGren(dt); for (const br of barrels) if (br.alive && br.fuse > 0) { br.fuse -= dt; if (br.fuse <= 0) blowBarrel(br); } boomT -= dt; boomL.intensity = boomT > 0 ? 140 * boomT / .3 : 0; throwT -= dt;
   for (const q of pools) { q.t += dt; const kk = Math.min(1, q.t / q.grow), sc = q.s * (.15 + .85 * Math.sqrt(kk)); q.m.scale.set(sc, sc, 1); } pools = pools.filter(q => q.t < q.grow);
   for (const sp of splats) sp.t -= dt; splats = splats.filter(sp => sp.t > 0);
   for (const f of fx) { f.t -= dt; const k2 = Math.max(0, f.t / f.life); if (f.v) { f.v.y -= 12 * dt; f.obj.position.addScaledVector(f.v, dt); if (f.obj.position.y < .03) { f.obj.position.y = .03; if (!f.landed) { f.landed = 1; if (!f.noBlood && rnd() < .22) decal(bloodTex, f.obj.position.x, f.obj.position.z, .15 + rnd() * .25); } f.v.set(0, 0, 0); } } if (f.rise) f.obj.position.y += f.rise * dt; if (f.grow) f.obj.scale.multiplyScalar(1 + dt * f.grow); if (f.obj.material) { f.obj.material.opacity = f.fade || f.grow ? k2 : Math.min(1, k2 * 3); } if (f.t <= 0) { S.remove(f.obj); f.obj.geometry && f.obj.geometry.dispose && f.obj.isLine && f.obj.geometry.dispose(); } }
   fx = fx.filter(f => f.t > 0);
   // Wellen
+  levelT += dt; music();
   if (nextT > 0) { nextT -= dt; if (nextT <= 0) newLevel(lvl + 1); return; }
   if (waveT > 0) { waveT -= dt; if (waveT <= 0) spawnWave(); }
   else if (enemies.every(e => e.dead)) { if (wave < LEVELS[lvl].waves.length - 1) { wave++; waveT = 2.5; pl.hp = Math.min(100, pl.hp + 10); }
-    else if (nextT <= 0) { if (lvl < LEVELS.length - 1) { banner = { t: 3, big: "Geschafft!", small: LEVELS[lvl].name + " ist sauber." }; sayG("kill", true); nextT = 3; }
+    else if (nextT <= 0) { lastStars = 1 + (pl.hp >= 50 ? 1 : 0) + (levelT <= PAR[lvl] ? 1 : 0); if (lastStars > stars[lvl]) { stars[lvl] = lastStars; save("ck_shooter_stars", JSON.stringify(stars)); } const tm = Math.round(levelT);
+      if (lvl < LEVELS.length - 1) { banner = { t: 3.4, big: "Geschafft! " + "★".repeat(lastStars) + "☆".repeat(3 - lastStars), small: LEVELS[lvl].name + " ist sauber · Zeit " + Math.floor(tm / 60) + ":" + String(tm % 60).padStart(2, "0") }; sayG("kill", true); nextT = 3.4; }
       else { mode = "won"; overT = 0; SND.win(); say(LG.kill[0], "c", true); try { localStorage.setItem("ck_shooter_lvl", 2); } catch (e) { } } } }
 }
 function render() { // Kamera
@@ -319,12 +338,15 @@ function render() { // Kamera
 function rr(x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
 function txt(t, x, y, size, col = "#fff", al = "center", st = true) { g.font = `900 ${size}px Arial Black, Arial, sans-serif`; g.textAlign = al; g.textBaseline = "middle"; if (st) { g.lineWidth = size * .2; g.strokeStyle = "#120c18"; g.lineJoin = "round"; g.strokeText(t, x, y); } g.fillStyle = col; g.fillText(t, x, y); }
 function button(b, label, col = "#e0205a") { g.fillStyle = "rgba(0,0,0,.35)"; rr(b.x, b.y + 5, b.w, b.h, 14); g.fill(); g.fillStyle = col; rr(b.x, b.y, b.w, b.h, 14); g.fill(); g.lineWidth = 3.5; g.strokeStyle = "#120c18"; g.stroke(); txt(label, b.x + b.w / 2, b.y + b.h / 2 + 1, Math.min(26, b.h * .45), "#fff", "center", false); }
-function titleBtns() { const w = Math.min(300, W * .34), h = 52, x = W * .52; const out = [{ x, y: H * .42, w, h, label: "Spielen", go: () => newLevel(0, true) }]; if (best > 0) out.push({ x, y: H * .42 + 64, w, h, label: "Weiter ab Level " + (best + 1), go: () => newLevel(best, true), col: "#2a8a5a" }); out.push({ x: 14, y: 12, w: 110, h: 40, label: "← Menü", go: () => location.href = "index.html", col: "#3a2a5a" }); return out; }
+function titleBtns() { const w = Math.min(300, W * .34), h = 52, x = W * .52; const out = [{ x, y: H * .42, w, h, label: "Spielen", go: () => newLevel(0, true) }]; if (best > 0) out.push({ x, y: H * .42 + 64, w, h, label: "Weiter ab Level " + (best + 1), go: () => newLevel(best, true), col: "#2a8a5a" }); out.push({ x, y: H * .42 + (best > 0 ? 128 : 64), w, h: 44, label: "Schwierigkeit: " + DNAME[diff], go: () => { diff = (diff + 1) % 3; save("ck_shooter_diff", diff); }, col: ["#2a8a5a", "#3a5aa8", "#a82a2a"][diff] });
+  out.push({ x: 14, y: 12, w: 110, h: 40, label: "← Menü", go: () => location.href = "index.html", col: "#3a2a5a" }); out.push({ x: W - 150, y: 12, w: 136, h: 40, label: musicOn ? "♪ Musik an" : "♪ Musik aus", go: toggleMusic, col: "#3a2a5a" }); return out; }
+function toggleMusic() { musicOn = !musicOn; save("ck_shooter_music", musicOn ? "1" : "0"); }
 function overBtns() { const w = Math.min(240, W * .28), h = 52, y = H * .64; return [{ x: W / 2 - w - 10, y, w, h, label: mode === "won" ? "Nochmal" : "Nochmal", go: () => newLevel(mode === "won" ? 0 : lvl, true) }, { x: W / 2 + 10, y, w, h, label: "Hauptmenü", go: () => { mode = "title"; titleScene(); }, col: "#3a2a5a" }]; }
-function pauseBtns() { const w = Math.min(260, W * .3), h = 52; return [{ x: W / 2 - w / 2, y: H * .42, w, h, label: "Weiter", go: () => paused = false }, { x: W / 2 - w / 2, y: H * .42 + 66, w, h, label: "Hauptmenü", go: () => { paused = false; mode = "title"; titleScene(); }, col: "#3a2a5a" }]; }
+function pauseBtns() { const w = Math.min(260, W * .3), h = 52; return [{ x: W / 2 - w / 2, y: H * .42, w, h, label: "Weiter", go: () => paused = false }, { x: W / 2 - w / 2, y: H * .42 + 66, w, h, label: "Hauptmenü", go: () => { paused = false; mode = "title"; titleScene(); }, col: "#3a2a5a" }, { x: W / 2 - w / 2, y: H * .42 + 132, w, h: 44, label: musicOn ? "♪ Musik an" : "♪ Musik aus", go: toggleMusic, col: "#3a2a5a" }]; }
 function drawHUD() { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
-  if (mode === "title") { g.fillStyle = "rgba(14,8,30,.55)"; g.fillRect(0, 0, W, H); txt("KIEZ-KRIEG", W * .52 + Math.min(300, W * .34) / 2, H * .2, Math.min(64, H * .15), "#ff5a7a"); txt("Conrad räumt auf", W * .52 + Math.min(300, W * .34) / 2, H * .31, Math.min(24, H * .06), "#ffe45a");
+  if (mode === "title") { g.fillStyle = "rgba(14,8,30,.55)"; g.fillRect(0, 0, W, H); txt("KIEZ-KRIEG", W * .52 + Math.min(300, W * .34) / 2, H * .2, Math.min(64, H * .15), "#ff5a7a"); txt("Conrad räumt auf", W * .52 + Math.min(300, W * .34) / 2, H * .295, Math.min(24, H * .06), "#ffe45a");
     drawHand(g, W * .6, H * 1.1, { w: "p", ox: -40, oy: 20 }); for (const b of titleBtns()) button(b, b.label, b.col);
+    txt(stars.map((n, i) => "L" + (i + 1) + " " + "★".repeat(n) + "☆".repeat(3 - n)).join("   "), W * .52 + Math.min(300, W * .34) / 2, H * .37, Math.min(17, H * .042), "#ffe45a", "center", false);
     g.font = `700 ${Math.min(15, H * .038)}px Arial`; g.fillStyle = "rgba(255,255,255,.75)"; g.textAlign = "left"; g.fillText("Links: laufen · Rechts wischen: zielen · Conrad schießt von selbst", 16, H - 18); return; }
   if (!pl) return;
   // Hand + Waffe
@@ -370,7 +392,7 @@ function drawHUD() { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, 
   if (banner) { const al = Math.min(1, banner.t * 2); g.globalAlpha = al; if (banner.big) txt(banner.big, W / 2, H * .3, Math.min(54, H * .13), "#ffe45a"); if (banner.small) txt(banner.small, W / 2, H * .3 + 44, Math.min(22, H * .055)); g.globalAlpha = 1; }
   if (paused) { g.fillStyle = "rgba(10,6,20,.7)"; g.fillRect(0, 0, W, H); txt("Pause", W / 2, H * .25, 50, "#ffe45a"); for (const b of pauseBtns()) button(b, b.label, b.col); }
   if (mode === "over" || mode === "won") { g.fillStyle = `rgba(10,6,20,${Math.min(.75, overT)})`; g.fillRect(0, 0, W, H); if (overT > .4) { txt(mode === "won" ? "Kiez aufgeräumt!" : "Erwischt!", W / 2, H * .26, Math.min(56, H * .14), mode === "won" ? "#ffe45a" : "#ff5a7a");
-    const tm = Math.round(T - startT); txt(`K.O.: ${kills}   Kopftreffer: ${heads}   Zeit: ${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, "0")}`, W / 2, H * .42, Math.min(22, H * .055)); if (mode === "over") txt("Level " + (lvl + 1) + " – nochmal versuchen?", W / 2, H * .52, 18, "rgba(255,255,255,.8)", "center", false); if (overT > .8) for (const b of overBtns()) button(b, b.label, b.col); } }
+    const tm = Math.round(T - startT); txt(`K.O.: ${kills}   Kopftreffer: ${heads}   Zeit: ${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, "0")}`, W / 2, H * .42, Math.min(22, H * .055)); if (mode === "over") txt("Level " + (lvl + 1) + " – nochmal versuchen?", W / 2, H * .52, 18, "rgba(255,255,255,.8)", "center", false); else txt("Letztes Level: " + "★".repeat(lastStars) + "☆".repeat(3 - lastStars) + "   ·   Schwierigkeit: " + DNAME[diff], W / 2, H * .52, 18, "#ffe45a", "center", false); if (overT > .8) for (const b of overBtns()) button(b, b.label, b.col); } }
 }
 function titleScene() { newLevel(0, true); mode = "title"; banner = null; waveT = 999; pl.yaw = .4; }
 
@@ -379,4 +401,4 @@ let last = performance.now();
 function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; update(dt); render(); requestAnimationFrame(loop); }
 titleScene(); requestAnimationFrame(loop);
 // Test-Haken
-window.__sh = { shot(v) { shotMode = v; flash = 1; kick = .6; }, get st() { return { say: bubble && bubble.who === "c" ? bubble.txt : null, mode, lvl, wave, waveT, hp: pl && pl.hp, x: pl && pl.x, z: pl && pl.z, gun, ammo: JSON.parse(JSON.stringify(ammo, (k, v) => v === Infinity ? -1 : v)), kills, enemies: enemies.filter(e => !e.dead && e.wait <= 0).map(e => ({ x: e.x, z: e.z, h: e.h, st: e.st, hp: e.hp, boss: e.boss })) }; }, set god(v) { god = v; }, step(n, dt = .033) { for (let i = 0; i < n; i++) update(dt); }, duck(v) { pl.crouch = v; }, gren: () => throwGren(), aim(x, y, z) { const dx = x - pl.x, dz = z - pl.z; pl.yaw = Math.atan2(-dx, -dz); pl.pitch = Math.atan2(y - pl.eye, Math.hypot(dx, dz)); cam.position.set(pl.x, pl.eye, pl.z); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld(); }, fire(v) { inp.fire = v; }, move(x, z) { joy = x || z ? { x0: 0, y0: 0, x: x * 60, y: z * 60 } : null; }, newLevel, swap: switchGun, tap: uiTap, los: (x, z) => los(new THREE.Vector3(pl.x, pl.eye, pl.z), new THREE.Vector3(x, 1.4, z)) };
+window.__sh = { shot(v) { shotMode = v; flash = 1; kick = .6; }, get st() { return { dbg: { autoOn, fireCD, reloadT, throwT, swapT, pitch: pl && pl.pitch, yaw: pl && pl.yaw, eye: pl && pl.eye }, say: bubble && bubble.who === "c" ? bubble.txt : null, mode, lvl, wave, waveT, hp: pl && pl.hp, x: pl && pl.x, z: pl && pl.z, gun, ammo: JSON.parse(JSON.stringify(ammo, (k, v) => v === Infinity ? -1 : v)), kills, enemies: enemies.filter(e => !e.dead && e.wait <= 0).map(e => ({ x: e.x, z: e.z, h: e.h, st: e.st, hp: e.hp, boss: e.boss })) }; }, set god(v) { god = v; }, step(n, dt = .033) { for (let i = 0; i < n; i++) update(dt); }, duck(v) { pl.crouch = v; }, set diff(v) { diff = v; }, set assist(v) { assistAlways = v; }, sight() { const eye = new THREE.Vector3(pl.x, pl.eye, pl.z), fwd = new THREE.Vector3(-Math.sin(pl.yaw) * Math.cos(pl.pitch), Math.sin(pl.pitch), -Math.cos(pl.yaw) * Math.cos(pl.pitch)); return enemies.filter(e => !e.dead).map(e => { const tgt = new THREE.Vector3(e.x, e.h * .6, e.z), v = tgt.clone().sub(eye), dist = v.length(); v.normalize(); return { k: e.kind, dist: +dist.toFixed(2), ang: +Math.acos(v.dot(fwd)).toFixed(3), los: los(eye, tgt), wait: e.wait, boxesHit: boxes.filter(b => rayBox(eye, v, b, dist) < dist).map(b => [b.x0, b.x1, b.y0, b.y1, b.z0, b.z1].map(q => +q.toFixed(2))) }; }); }, get barrels() { return barrels.filter(b => b.alive).map(b => [b.x, b.z]); }, setPos(x, z) { pl.x = x; pl.z = z; }, gren: () => throwGren(), aim(x, y, z) { const dx = x - pl.x, dz = z - pl.z; pl.yaw = Math.atan2(-dx, -dz); pl.pitch = Math.atan2(y - pl.eye, Math.hypot(dx, dz)); cam.position.set(pl.x, pl.eye, pl.z); cam.rotation.set(pl.pitch, pl.yaw, 0); cam.updateMatrixWorld(); }, fire(v) { inp.fire = v; }, move(x, z) { joy = x || z ? { x0: 0, y0: 0, x: x * 60, y: z * 60 } : null; }, newLevel, swap: switchGun, tap: uiTap, los: (x, z) => los(new THREE.Vector3(pl.x, pl.eye, pl.z), new THREE.Vector3(x, 1.4, z)) };
