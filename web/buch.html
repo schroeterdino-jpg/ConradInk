@@ -32,9 +32,9 @@ function makeStrips(rnd) {
 }
 function spinGrid(strips, rnd) { const stops = strips.map(s => Math.floor(rnd() * s.length)); return { stops, grid: strips.map((s, r) => [0, 1, 2].map(i => s[(stops[r] + i) % s.length])) }; } // grid[walze][reihe]
 // Liniengewinne; Buch ersetzt alles
-function evalLines(grid, lineBet) {
+function evalLines(grid, lineBet, nl = 10) {
   const wins = [];
-  LINES.forEach((ln, li) => {
+  LINES.slice(0, nl).forEach((ln, li) => {
     const syms = ln.map((row, r) => grid[r][row]);
     let best = null;
     // Nur Bücher (zählen als Scatter, nicht als Linie)
@@ -48,10 +48,10 @@ function evalLines(grid, lineBet) {
 }
 function countBooks(grid) { let n = 0; for (const c of grid) for (const s of c) if (s === BOOK) n++; return n; }
 // Sich ausbreitendes Symbol (Freispiele): zählt Walzen, auf denen es vorkommt, egal wo
-function evalExpand(grid, sym, lineBet) {
+function evalExpand(grid, sym, lineBet, nl = 10) {
   const reels = grid.map(c => c.includes(sym)); const n = reels.filter(Boolean).length;
   const need = sym >= 5 ? 2 : 3; if (n < need) return null;
-  return { reels, n, win: PAY[sym][n - 2] * lineBet * LINES.length };
+  return { reels, n, win: PAY[sym][n - 2] * lineBet * nl };
 }
 if (typeof module !== 'undefined') module.exports = { PAY, BOOK_PAY, LINES, makeStrips, spinGrid, evalLines, countBooks, evalExpand, BOOK, SYM_N };
 
@@ -74,8 +74,10 @@ function tone(f0, f1, dur, vol, type = 'sine', t0 = 0) { const a = ac(); if (!a)
 const hz = n => 440 * 2 ** ((n - 69) / 12);
 const SND = {
   start() { noise(.3, .4, 900, 'bandpass'); tone(200, 400, .2, .1, 'triangle'); },
-  stop() { noise(.09, .7, 400); tone(160, 70, .1, .35, 'triangle'); },
-  book(n) { tone(hz(48 + n * 5), hz(48 + n * 5), .9, .35, 'sine'); tone(hz(60 + n * 5), hz(60 + n * 5), .7, .15, 'triangle'); noise(.4, .5, 300); },
+  stop() { noise(.07, .8, 500); tone(180, 60, .12, .4, 'triangle'); tone(900, 700, .04, .08, 'square'); },
+  book(n) { const b = 70 + n * 3; [0, 4, 7, 12].forEach((k, i) => { tone(hz(b + k), hz(b + k), 1.4, .13, 'sine', i * .05); tone(hz(b + k + 12), hz(b + k + 12), 1.1, .05, 'triangle', i * .05); });
+    tone(300, 2400, .5, .08, 'sine'); noise(.9, .25, 6000, 'highpass'); for (let i = 0; i < 14; i++) { const f = 2200 + rnd() * 3500; tone(f, f * 1.02, .18, .05, 'sine', .1 + i * .06); } },
+  spin(i, hot) { const N = hot ? [88, 91, 95, 91] : [84, 88, 91, 88]; const f = hz(N[i % 4]); tone(f, f, .05, .05, 'square'); noise(.025, .12, 2600, 'bandpass'); },
   tick() { tone(1500 + rnd() * 300, 1500, .03, .06, 'square'); },
   win() { [0, 4, 7].forEach((n, i) => tone(hz(72 + n), hz(72 + n), .15, .15, 'square', i * .07)); },
   big() { [0, 4, 7, 12, 7, 12, 16, 19].forEach((n, i) => tone(hz(67 + n), hz(67 + n), .25, .18, 'square', i * .12)); },
@@ -102,13 +104,15 @@ function say(txt) { const a = ac(), b64 = typeof VOX !== 'undefined' && VOX.d &&
 const SW_ = 104, SH_ = 78, Q = 2; const symC = [], symBlur = [];
 function mk(w, h, f) { const c = document.createElement('canvas'); c.width = w * Q; c.height = h * Q; const x = c.getContext('2d'); x.scale(Q, Q); f(x, w, h); return c; }
 function goldStroke(x, path, lw = 2.5) { x.lineJoin = 'round'; x.strokeStyle = '#3a2204'; x.lineWidth = lw + 2; path(); x.stroke(); x.strokeStyle = '#ffd35a'; x.lineWidth = lw; x.stroke(); }
+
 function drawCard(x, w, h, ch, cols) {
-  x.save(); x.translate(w / 2, h / 2 + 2); x.font = `900 ${ch.length > 1 ? 46 : 54}px Georgia, "Times New Roman", serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineJoin = 'round'; x.lineWidth = 9; x.strokeStyle = '#2a1404'; x.strokeText(ch, 0, 0); x.lineWidth = 5; x.strokeStyle = (() => { const q = x.createLinearGradient(0, -26, 0, 26); GOLD.forEach((c, i) => q.addColorStop(i / 3, c)); return q; })(); x.strokeText(ch, 0, 0);
-  const q = x.createLinearGradient(0, -26, 0, 26); q.addColorStop(0, cols[0]); q.addColorStop(.5, cols[1]); q.addColorStop(1, cols[2]); x.fillStyle = q; x.fillText(ch, 0, 0);
-  x.globalAlpha = .45; x.fillStyle = '#fff'; x.save(); x.beginPath(); x.rect(-40, -28, 80, 20); x.clip(); x.fillText(ch, 0, 0); x.restore(); x.globalAlpha = 1;
-  // kleiner Edelstein
-  x.beginPath(); x.arc(ch.length > 1 ? 30 : 24, 18, 5, 0, TAU); x.fillStyle = cols[1]; x.fill(); x.lineWidth = 2; x.strokeStyle = '#ffd35a'; x.stroke(); x.beginPath(); x.arc((ch.length > 1 ? 30 : 24) - 1.5, 16.5, 1.6, 0, TAU); x.fillStyle = '#fff'; x.fill();
+  x.save(); x.translate(w / 2, h / 2 + 3); const big = ch.length > 1; x.font = `900 ${big ? 54 : 64}px Georgia, "Times New Roman", serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  if (big) x.scale(.86, 1);
+  x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 6; x.shadowOffsetY = 3; x.lineWidth = 10; x.strokeStyle = '#0a0503'; x.strokeText(ch, 0, 0); x.shadowColor = 'transparent';
+  x.lineWidth = 5; x.strokeStyle = cols[2]; x.strokeText(ch, 0, 0);
+  const q = x.createLinearGradient(0, -30, 0, 30); q.addColorStop(0, cols[0]); q.addColorStop(.45, cols[1]); q.addColorStop(1, cols[2]); x.fillStyle = q; x.fillText(ch, 0, 0);
+  x.save(); x.beginPath(); x.rect(-50, -40, 100, 26); x.clip(); x.globalAlpha = .35; x.fillStyle = '#fff'; x.fillText(ch, 0, 0); x.restore();
+  x.lineWidth = 1.2; x.strokeStyle = 'rgba(255,255,255,.55)'; x.strokeText(ch, 0, 0);
   x.restore();
 }
 function drawScarab(x, w, h) { x.save(); x.translate(w / 2, h / 2 + 2);
@@ -166,8 +170,8 @@ function drawBook(x, w, h, open) { x.save(); x.translate(w / 2, h / 2 + 2);
   x.beginPath(); x.moveTo(-14, -9); x.quadraticCurveTo(0, -16, 13, -8); x.strokeStyle = '#ffd35a'; x.lineWidth = 2.2; x.stroke(); x.beginPath(); x.moveTo(-2, 6); x.lineTo(-4, 16); x.quadraticCurveTo(-8, 18, -10, 14); x.moveTo(4, 5); x.quadraticCurveTo(12, 10, 14, 16); x.stroke(); x.restore();
   x.restore(); }
 const SYM_DRAW = [
-  (x, w, h) => drawCard(x, w, h, '10', ['#9ad4ff', '#2a6ae0', '#0a2a7a']), (x, w, h) => drawCard(x, w, h, 'J', ['#a8ffd0', '#1ab06a', '#0a4a2a']), (x, w, h) => drawCard(x, w, h, 'Q', ['#f0b0ff', '#a03ae0', '#4a0a7a']),
-  (x, w, h) => drawCard(x, w, h, 'K', ['#ffc0a0', '#e04a2a', '#7a1a0a']), (x, w, h) => drawCard(x, w, h, 'A', ['#ffe8a0', '#e0a020', '#7a4a0a']),
+  (x, w, h) => drawCard(x, w, h, '10', ['#f0a8ff', '#a02ad0', '#3a0a5a']), (x, w, h) => drawCard(x, w, h, 'J', ['#a8d8ff', '#2a6ae8', '#0a1a6a']), (x, w, h) => drawCard(x, w, h, 'Q', ['#b8ffb0', '#1ab04a', '#06401a']),
+  (x, w, h) => drawCard(x, w, h, 'K', ['#ffb0a0', '#d82a1a', '#5a0a06']), (x, w, h) => drawCard(x, w, h, 'A', ['#fff0a0', '#f0a018', '#6a3a04']),
   drawScarab, drawStatue, drawPharao, drawExplorer, drawBook];
 const SYM_NAME = ['Zehn', 'Bube', 'Dame', 'König', 'Ass', 'Skarabäus', 'Anubis', 'Pharao', 'Forscher', 'Buch'];
 function buildSyms() { for (let i = 0; i < 10; i++) { symC[i] = mk(SW_, SH_, SYM_DRAW[i]); symBlur[i] = mk(SW_, SH_ + 30, (x, w, h) => { try { x.filter = 'blur(2.5px)'; } catch (e) { } for (let k = 0; k < 4; k++) { x.globalAlpha = .35; x.drawImage(symC[i], 0, k * 8, SW_, SH_); } }); } }
@@ -175,7 +179,9 @@ buildSyms();
 
 // ---------------- Hintergrund (Grabkammer)
 let bgC = null;
-function glyph(x, kind, cx, cy, s) { x.save(); x.translate(cx, cy); x.scale(s, s); x.strokeStyle = 'rgba(60,30,8,.55)'; x.fillStyle = 'rgba(60,30,8,.45)'; x.lineWidth = 1.6; x.lineCap = 'round';
+const RX = 148, RY = 54, RW = 100, RH = 78; // Walzenfenster
+const BL = [1, 2, 3, 4, 5, 10, 20, 50, 100]; // Einsatz je Linie
+function glyph(x, kind, cx, cy, s) { x.save(); x.translate(cx, cy); x.scale(s, s); x.strokeStyle = GLC; x.fillStyle = GLC; x.lineWidth = 1.6; x.lineCap = 'round';
   switch (kind % 9) {
     case 0: x.beginPath(); x.arc(0, -4, 4, 0, TAU); x.stroke(); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, 10); x.moveTo(-5, 3); x.lineTo(5, 3); x.stroke(); break; // Ankh
     case 1: x.beginPath(); x.moveTo(-7, 0); x.quadraticCurveTo(0, -6, 7, 0); x.quadraticCurveTo(0, 5, -7, 0); x.stroke(); x.beginPath(); x.arc(0, 0, 2, 0, TAU); x.fill(); break; // Auge
@@ -187,27 +193,37 @@ function glyph(x, kind, cx, cy, s) { x.save(); x.translate(cx, cy); x.scale(s, s
     case 7: x.beginPath(); x.moveTo(0, -7); x.lineTo(0, 7); x.moveTo(-4, -3); x.quadraticCurveTo(0, -8, 4, -3); x.stroke(); break; // Papyrus
     default: x.fillRect(-5, -2, 10, 4); x.beginPath(); x.moveTo(-5, 5); x.lineTo(5, 5); x.stroke(); }
   x.restore(); }
-function buildBG() { bgC = mk(VW, VH, (x) => {
-  const q = x.createLinearGradient(0, 0, 0, VH); q.addColorStop(0, '#3a2210'); q.addColorStop(.3, '#a8763a'); q.addColorStop(.7, '#8a5a28'); q.addColorStop(1, '#2a1608'); x.fillStyle = q; x.fillRect(0, 0, VW, VH);
-  // Steinblöcke
-  for (let y = 0; y < VH; y += 26) for (let i = -1; i < 12; i++) { const bx = i * 80 + (y / 26 % 2) * 40; x.fillStyle = `rgba(${rnd() < .5 ? '255,220,160' : '40,20,4'},${.04 + rnd() * .06})`; x.fillRect(bx + 1, y + 1, 78, 24); x.strokeStyle = 'rgba(40,20,4,.35)'; x.lineWidth = 1; x.strokeRect(bx + .5, y + .5, 79, 25); }
-  for (let k = 0; k < 3000; k++) { x.fillStyle = `rgba(${rnd() < .5 ? '255,230,180' : '30,15,0'},${rnd() * .12})`; x.fillRect(rnd() * VW, rnd() * VH, 1.5, 1.5); }
-  for (let col = 0; col < 2; col++) for (let y = 30; y < VH - 20; y += 22) for (let k = 0; k < 3; k++) glyph(x, (y * 7 + k * 3 + col * 5), (col ? VW - 52 : 22) + k * 15, y, 1);
-  // Säulen links und rechts
-  for (const sx of [70, VW - 70]) { const q2 = x.createLinearGradient(sx - 22, 0, sx + 22, 0); q2.addColorStop(0, '#5a3a18'); q2.addColorStop(.4, '#e8c07a'); q2.addColorStop(1, '#5a3a18'); x.fillStyle = q2; x.fillRect(sx - 20, 40, 40, VH - 110);
-    for (let y = 60; y < VH - 80; y += 34) { x.fillStyle = 'rgba(30,60,140,.6)'; x.fillRect(sx - 20, y, 40, 5); x.fillStyle = 'rgba(200,40,30,.5)'; x.fillRect(sx - 20, y + 7, 40, 3); }
-    x.fillStyle = '#c8a060'; x.fillRect(sx - 28, 34, 56, 10); x.fillRect(sx - 28, VH - 74, 56, 10); }
-}); }
-buildBG();
+
+let GLC = 'rgba(60,30,8,.55)', reelBg = null;
+function relief(x, kind, cx, cy, s) { GLC = 'rgba(0,0,0,.55)'; glyph(x, kind, cx + .8, cy + .8, s); GLC = 'rgba(200,150,90,.22)'; glyph(x, kind, cx, cy, s); }
+function buildBG() {
+  bgC = mk(VW, VH, (x) => {
+    let q = x.createLinearGradient(0, 0, 0, VH); q.addColorStop(0, '#2e1c0e'); q.addColorStop(1, '#120904'); x.fillStyle = q; x.fillRect(0, 0, VW, VH);
+    for (let y = 46; y < VH; y += 30) for (let i = -1; i < 12; i++) { const bx = i * 74 + (Math.round(y / 30) % 2) * 37; x.fillStyle = `rgba(${rnd() < .5 ? '255,210,150' : '0,0,0'},${.03 + rnd() * .05})`; x.fillRect(bx + 1, y + 1, 72, 28); x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 1.2; x.strokeRect(bx + .5, y + .5, 73, 29); }
+    for (let k = 0; k < 2500; k++) { x.fillStyle = `rgba(${rnd() < .5 ? '255,220,170' : '0,0,0'},${rnd() * .1})`; x.fillRect(rnd() * VW, 46 + rnd() * VH, 1.4, 1.4); }
+    for (const col of [[14, 104], [692, 790]]) for (let y = 62; y < 290; y += 24) for (let k = 0; k < 4; k++) relief(x, y * 3 + k * 7 + col[0], col[0] + 10 + k * 24, y, 1.15);
+    // Abendhimmel mit Pyramiden
+    q = x.createLinearGradient(0, 0, 0, 46); q.addColorStop(0, '#3a0f2a'); q.addColorStop(.45, '#b8301a'); q.addColorStop(.8, '#f07a20'); q.addColorStop(1, '#ffc060'); x.fillStyle = q; x.fillRect(0, 0, VW, 46);
+    const sun = x.createRadialGradient(610, 40, 2, 610, 40, 40); sun.addColorStop(0, 'rgba(255,240,180,1)'); sun.addColorStop(.3, 'rgba(255,200,90,.8)'); sun.addColorStop(1, 'rgba(255,160,60,0)'); x.fillStyle = sun; x.fillRect(560, 0, 100, 46);
+    x.fillStyle = '#2a1008'; for (const [px, pw, ph] of [[640, 70, 30], [700, 46, 20], [100, 50, 18], [150, 34, 12]]) { x.beginPath(); x.moveTo(px - pw / 2, 46); x.lineTo(px, 46 - ph); x.lineTo(px + pw / 2, 46); x.fill(); }
+    x.fillStyle = '#5a2410'; x.beginPath(); x.moveTo(0, 46); for (let i = 0; i <= 40; i++) x.lineTo(i * 20, 42 - Math.sin(i * .7) * 2 - Math.sin(i * .23) * 2); x.lineTo(VW, 46); x.fill();
+    q = x.createLinearGradient(0, 44, 0, 50); q.addColorStop(0, '#fff0a0'); q.addColorStop(.5, '#c8901a'); q.addColorStop(1, '#3a2204'); x.fillStyle = q; x.fillRect(0, 44, VW, 5);
+  });
+  reelBg = mk(RW, 3 * RH, (x, w, h) => { const q = x.createLinearGradient(0, 0, w, 0); q.addColorStop(0, '#1e1208'); q.addColorStop(.5, '#3a2614'); q.addColorStop(1, '#1e1208'); x.fillStyle = q; x.fillRect(0, 0, w, h);
+    for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${rnd() < .5 ? '255,220,170' : '0,0,0'},${rnd() * .12})`; x.fillRect(rnd() * w, rnd() * h, 1.3, 1.3); }
+    for (let y = 16; y < h; y += 30) for (let k = 0; k < 3; k++) relief(x, y + k * 5, 18 + k * 32, y, 1.3);
+    const v = x.createLinearGradient(0, 0, 0, h); v.addColorStop(0, 'rgba(0,0,0,.55)'); v.addColorStop(.15, 'rgba(0,0,0,0)'); v.addColorStop(.85, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)'); x.fillStyle = v; x.fillRect(0, 0, w, h); });
+}
 
 // ---------------- Zustand
 const strips = makeStrips(rnd);
-const RX = 133, RY = 54, RW = 107, RH = 80, GAP = 0; // Walzenfenster
-const BETS = [1, 2, 5, 10, 20]; // je Linie
-let st = { credit: 1000, bi: 1, auto: false, music: true }; try { Object.assign(st, JSON.parse(localStorage.getItem('ck_buch') || '{}')); } catch (e) { } musicOn = st.music !== false;
-function save() { try { localStorage.setItem('ck_buch', JSON.stringify({ credit: st.credit, bi: st.bi, music: musicOn })); } catch (e) { } }
-const lineBet = () => BETS[st.bi], totalBet = () => BETS[st.bi] * 10;
+let st = { credit: 10000, li: 5, nl: 10, auto: false, music: true }; try { Object.assign(st, JSON.parse(localStorage.getItem('ck_buch') || '{}')); } catch (e) { } musicOn = st.music !== false;
+function save() { try { localStorage.setItem('ck_buch', JSON.stringify({ credit: st.credit, li: st.li, nl: st.nl, music: musicOn })); } catch (e) { } }
+if (!(st.li >= 0 && st.li < BL.length)) st.li = 5; if (!(st.nl >= 1 && st.nl <= 10)) st.nl = 10;
+const lineBet = () => BL[st.li], totalBet = () => BL[st.li] * st.nl;
+buildBG();
 const reels = strips.map((s, r) => ({ s, p: Math.floor(rnd() * s.length), v: 0, state: 'idle', from: 0, to: 0, t: 0, dur: 0, stop: 0, landT: 0 }));
+let spinTk = 0, spinI = 0;
 let phase = 'idle'; // idle, spin, show, book, freeIntro, expand, gamble, paytable, freeEnd
 let grid = null, wins = [], showI = 0, showT = 0, winTotal = 0, winShown = 0, lastWin = 0, spinT = 0, anticip = false;
 let free = { on: false, left: 0, total: 0, sym: -1, won: 0, idx: 0 }, introT = 0, expandT = 0, expandWin = null, bookPulse = 0, msg = null, gam = null, clock = 0, flash = 0, coins = [], bigT = 0;
@@ -218,17 +234,15 @@ function startSpin() {
   if (!free.on) { if (st.credit < totalBet()) { msg = { t: 2, txt: 'Zu wenig Guthaben!' }; st.auto = false; return; } st.credit -= totalBet(); lastWin = 0; winShown = 0; }
   save(); ac(); musicStart(); SND.start();
   const res = spinGrid(strips, rnd); anticip = false;
-  reels.forEach((rl, r) => { rl.state = 'spin'; rl.v = 0; rl.stop = res.stops[r]; rl.landT = .55 + r * .22; });
+  reels.forEach((rl, r) => { rl.state = 'spin'; rl.v = 0; rl.stop = res.stops[r]; rl.landT = .5 + r * .2; });
   grid = res.grid; wins = []; showI = 0; winTotal = 0; expandWin = null; phase = 'spin'; spinT = 0;
 }
-function landReel(rl) { // Ziel so setzen, dass die gewünschte Position oben liegt
-  const L = rl.s.length; let t = Math.floor(rl.p) - 4; while (((t % L) + L) % L !== rl.stop) t--; rl.from = rl.p; rl.to = t; rl.t = 0; rl.dur = .42 + (rl.p - t) * .012; rl.state = 'land'; }
+function landReel(rl) { rl.p = rl.stop; rl.v = 0; rl.state = 'idle'; }
 function updReels(dt) {
   spinT += dt; let booksSoFar = 0;
   reels.forEach((rl, r) => {
-    if (rl.state === 'spin') { rl.v = Math.min(26, rl.v + dt * 90); rl.p -= rl.v * dt; if (spinT >= rl.landT) landReel(rl); }
-    else if (rl.state === 'land') { rl.t += dt; const k = clamp(rl.t / rl.dur, 0, 1), e = 1 - Math.pow(1 - k, 3) + Math.sin(k * PI) * .06; rl.p = rl.from + (rl.to - rl.from) * e;
-      if (k >= 1) { rl.p = rl.to; rl.state = 'idle'; SND.stop(); if (grid[r].includes(BOOK)) { const n = grid.slice(0, r + 1).filter(c => c.includes(BOOK)).length; SND.book(n); }
+    if (rl.state === 'spin') { rl.v = Math.min(30, rl.v + dt * 140); rl.p -= rl.v * dt;
+      if (spinT >= rl.landT) { landReel(rl); SND.stop(); if (grid[r].includes(BOOK)) { const n = grid.slice(0, r + 1).filter(c => c.includes(BOOK)).length; SND.book(n); rl.flash = 1; }
         // Spannung: zwei Bücher liegen, restliche Walzen drehen länger
         const nb = grid.slice(0, r + 1).filter(c => c.includes(BOOK)).length;
         if (nb >= 2 && r < 4 && !anticip) { anticip = true; for (let j = r + 1; j < 5; j++) reels[j].landT = spinT + .9 + (j - r - 1) * .9; } } }
@@ -236,10 +250,10 @@ function updReels(dt) {
   if (reels.every(rl => rl.state === 'idle')) afterSpin();
 }
 function afterSpin() {
-  wins = evalLines(grid, lineBet()); const nb = countBooks(grid);
+  wins = evalLines(grid, lineBet(), st.nl); const nb = countBooks(grid);
   if (nb >= 3) wins.push({ book: true, n: nb, win: BOOK_PAY[nb] * totalBet() });
   winTotal = wins.reduce((a, w) => a + w.win, 0);
-  if (free.on) { expandWin = evalExpand(grid, free.sym, lineBet()); }
+  if (free.on) { expandWin = evalExpand(grid, free.sym, lineBet(), st.nl); }
   if (nb >= 3) { phase = 'book'; bookPulse = 0; SND.fanfare(); if (!free.on) say('Hähähähähä!'); return; }
   phase = 'show'; showT = 0; showI = 0; if (winTotal > 0) { winTotal >= totalBet() * 10 ? (SND.big(), bigT = 3) : SND.win(); }
 }
@@ -253,7 +267,7 @@ function finishShow() {
 function startFree() { free = { on: true, left: 10, total: 10, sym: Math.floor(rnd() * 9), won: free.on ? free.won : 0, idx: 0 }; phase = 'freeIntro'; introT = 0; }
 
 // ---------------- Risiko (Rot oder Schwarz)
-function startGamble() { if (phase !== 'idle' || lastWin <= 0 || free.on) return; st.credit -= lastWin; gam = { amt: lastWin, hist: [], step: 0, res: null, t: 0 }; phase = 'gamble'; }
+function startGamble() { if (phase !== 'idle' || lastWin <= 0 || free.on || st.auto) return; st.credit -= lastWin; gam = { amt: lastWin, hist: [], step: 0, res: null, t: 0 }; phase = 'gamble'; }
 function gambleGuess(red) { if (!gam || gam.res) return; const isRed = rnd() < .5, suit = isRed ? (rnd() < .5 ? '♥' : '♦') : (rnd() < .5 ? '♠' : '♣'); gam.card = { red: isRed, suit }; gam.hist.unshift(gam.card); gam.hist = gam.hist.slice(0, 5); SND.card();
   if (isRed === red) { gam.amt *= 2; gam.step++; gam.res = 'win'; SND.win(); if (gam.step >= 5) setTimeout(gambleTake, 900); } else { gam.res = 'lose'; SND.lose(); say('Kann das sein, dass du irgendwie dumm bist oder so?'); setTimeout(() => { gam = null; lastWin = 0; phase = 'idle'; save(); }, 1300); }
   setTimeout(() => { if (gam && gam.res === 'win') gam.res = null; }, 700); }
@@ -276,62 +290,86 @@ function goldTxt(t, x, y, s, al = 'center') { g.font = `900 ${s}px Georgia, seri
 function button(x, y, w, h, label, go, cols, on = true, sz) { g.globalAlpha = on ? 1 : .45; rr(x, y + 3, w, h, 10); g.fillStyle = 'rgba(0,0,0,.5)'; g.fill(); rr(x, y, w, h, 10); g.fillStyle = lg(0, y, 0, y + h, cols); g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffd35a'; g.stroke();
   rr(x + 3, y + 3, w - 6, h * .42, 7); g.fillStyle = 'rgba(255,255,255,.18)'; g.fill(); txt(label, x + w / 2, y + h / 2 + 1, sz || Math.min(18, h * .42), '#fff', 'center', .16); g.globalAlpha = 1; addBtn(x, y, w, h, go, on); }
 const RED = ['#ff7a5a', '#c81e2c', '#6a0a10'], BLUE = ['#7ab0ff', '#2a5ab0', '#0a2a5a'], GREEN = ['#8af07a', '#2a9a3a', '#0a4a14'], BROWN = ['#c8a060', '#7a4a18', '#3a2008'];
-const LINE_COL = ['#ffd23a', '#ff4a4a', '#4ad0ff', '#7aff5a', '#ff7ad0', '#ff9a2a', '#b07aff', '#3affc0', '#ffffff', '#ff5a8a'];
+const LINE_COL = ['#ffe23a', '#ff4a4a', '#4ad0ff', '#7aff5a', '#ff7ad0', '#ffa030', '#b07aff', '#3affc0', '#e8e8e8', '#ff5a8a'];
 function reelSym(r, i) { const rl = reels[r], L = rl.s.length; return rl.s[(((Math.floor(rl.p) + i) % L) + L) % L]; }
+
+const LBOX = []; (function () { for (const side of [0, 4]) { const groups = [[], [], []]; LINES.forEach((ln, i) => groups[ln[side]].push(i)); groups.forEach((gr, row) => gr.forEach((li, j) => { LBOX.push({ li, side, y: RY + row * RH + RH * (j + 1) / (gr.length + 1) }); })); } })();
+function lineY(li, side) { const b = LBOX.find(b => b.li === li && b.side === side); return b.y; }
 function drawReels() {
   // Rahmen
-  const fx = RX - 12, fy = RY - 12, fw = 5 * RW + 24, fh = 3 * RH + 24;
-  rr(fx - 4, fy - 4, fw + 8, fh + 8, 16); g.fillStyle = '#1a0c02'; g.fill(); rr(fx, fy, fw, fh, 14); g.fillStyle = lg(0, fy, 0, fy + fh, ['#ffe9a0', '#c8901a', '#ffd35a', '#7a4a08']); g.fill();
-  for (let i = 0; i < 14; i++) { const gx = fx + 18 + i * (fw - 36) / 13; for (const gy of [fy + 6, fy + fh - 6]) { g.beginPath(); g.arc(gx, gy, 3, 0, TAU); g.fillStyle = i % 2 ? '#1a5ab0' : '#c81e2c'; g.fill(); } }
-  g.save(); rr(RX, RY, 5 * RW, 3 * RH, 6); g.clip();
-  for (let r = 0; r < 5; r++) { const x = RX + r * RW; g.fillStyle = lg(x, 0, x + RW, 0, ['#d8c49a', '#fff4d8', '#fff4d8', '#d8c49a']); g.fillRect(x, RY, RW, 3 * RH);
-    const rl = reels[r], fr = rl.p - Math.floor(rl.p), moving = rl.state !== 'idle', blur = rl.state === 'spin' && rl.v > 12;
+  g.fillStyle = '#0a0503'; g.fillRect(RX - 6, RY - 5, 5 * RW + 12, 3 * RH + 10);
+  g.fillStyle = lg(0, RY - 5, 0, RY, ['#fff0a0', '#7a4a08']); g.fillRect(RX - 6, RY - 5, 5 * RW + 12, 3); g.fillStyle = lg(0, RY + 3 * RH + 2, 0, RY + 3 * RH + 5, ['#c8901a', '#3a2204']); g.fillRect(RX - 6, RY + 3 * RH + 2, 5 * RW + 12, 3);
+  g.save(); g.beginPath(); g.rect(RX, RY, 5 * RW, 3 * RH); g.clip();
+  for (let r = 0; r < 5; r++) { const x = RX + r * RW; g.drawImage(reelBg, x, RY, RW, 3 * RH);
+    const rl = reels[r], fr = rl.p - Math.floor(rl.p), moving = rl.state !== 'idle', blur = moving && rl.v > 12;
+    g.save(); g.beginPath(); g.rect(x, RY, RW, 3 * RH); g.clip();
     for (let i = -1; i <= 3; i++) { const sym = reelSym(r, i), y = RY + (i - fr) * RH;
-      let sc = 1, alpha = 1; const onWin = !moving && i >= 0 && i < 3 && isWinCell(r, i);
-      if (onWin) sc = 1 + Math.sin(clock * 8) * .06; if (phase === 'show' && wins.length && !onWin && i >= 0) alpha = .45;
-      g.globalAlpha = alpha; if (onWin) { g.fillStyle = 'rgba(255,220,100,.35)'; g.fillRect(x + 2, y + 2, RW - 4, RH - 4); }
-      const img = blur ? symBlur[sym] : symC[sym]; const w = SW_ * sc, h = (blur ? SH_ + 30 : SH_) * sc;
+      let sc = .96, alpha = 1; const onWin = !moving && i >= 0 && i < 3 && isWinCell(r, i);
+      if (onWin) { sc *= 1 + Math.sin(clock * 8) * .05; const gl = g.createRadialGradient(x + RW / 2, y + RH / 2, 4, x + RW / 2, y + RH / 2, 50); gl.addColorStop(0, 'rgba(120,200,255,.45)'); gl.addColorStop(1, 'rgba(120,200,255,0)'); g.fillStyle = gl; g.fillRect(x, y, RW, RH); }
+      if (phase === 'show' && wins.length && !onWin && i >= 0) alpha = .5;
+      g.globalAlpha = alpha; const img = blur ? symBlur[sym] : symC[sym]; const w = SW_ * sc, h = (blur ? SH_ + 30 : SH_) * sc;
+      if (sym === BOOK && rl.flash > 0 && !moving && i >= 0 && i < 3) { const f = rl.flash, cx = x + RW / 2, cy = y + RH / 2; const gl = g.createRadialGradient(cx, cy, 2, cx, cy, 70); gl.addColorStop(0, `rgba(255,250,200,${.9 * f})`); gl.addColorStop(.4, `rgba(255,210,80,${.5 * f})`); gl.addColorStop(1, 'rgba(255,200,60,0)'); g.fillStyle = gl; g.fillRect(x, y - 10, RW, RH + 20);
+        g.save(); g.translate(cx, cy); g.rotate(clock * 1.5); for (let k = 0; k < 8; k++) { g.rotate(PI / 4); g.fillStyle = `rgba(255,240,170,${.35 * f})`; g.beginPath(); g.moveTo(-3, 0); g.lineTo(0, -60 * (.6 + .4 * f)); g.lineTo(3, 0); g.fill(); } g.restore(); }
       g.drawImage(img, x + RW / 2 - w / 2, y + RH / 2 - h / 2 + (blur ? -6 : 0), w, h); g.globalAlpha = 1; }
-    if (r < 4) { g.fillStyle = 'rgba(90,50,10,.5)'; g.fillRect(x + RW - 1, RY, 2, 3 * RH); } }
-  // Freispiele: Sonder-Symbol breitet sich aus
+    g.restore(); }
+  // Sonder-Symbol breitet sich aus
   if (phase === 'expand' && expandWin) { expandWin.reels.forEach((on, r) => { if (!on) return; const k = clamp((expandT - r * .25) / .35, 0, 1); if (k <= 0) return; const x = RX + r * RW;
-    g.fillStyle = `rgba(255,214,90,${.85 * k})`; g.fillRect(x, RY + (1 - k) * RH * 1.5, RW, 3 * RH * k); g.fillStyle = lg(x, 0, x + RW, 0, ['rgba(255,255,255,0)', `rgba(255,255,255,${.5 * k})`, 'rgba(255,255,255,0)']); g.fillRect(x, RY, RW, 3 * RH);
-    const s = .8 + k * .9; g.globalAlpha = k; g.drawImage(symC[free.sym], x + RW / 2 - SW_ * s / 2, RY + 1.5 * RH - SH_ * s * 1.3 / 2, SW_ * s, SH_ * s * 1.3); g.globalAlpha = 1; }); }
+    g.fillStyle = `rgba(40,26,12,${k})`; g.fillRect(x, RY, RW, 3 * RH); g.globalAlpha = k * .8; g.drawImage(reelBg, x, RY, RW, 3 * RH); g.globalAlpha = 1;
+    g.fillStyle = lg(x, 0, x + RW, 0, ['rgba(255,220,120,0)', `rgba(255,220,120,${.35 * k})`, 'rgba(255,220,120,0)']); g.fillRect(x, RY, RW, 3 * RH);
+    const s = .7 + k * .9; g.globalAlpha = k; g.drawImage(symC[free.sym], x + RW / 2 - SW_ * s / 2, RY + 1.5 * RH - SH_ * s * 1.4 / 2, SW_ * s, SH_ * s * 1.4); g.globalAlpha = 1; }); }
   g.restore();
+  // Trennstäbe
+  for (let r = 1; r < 5; r++) { const x = RX + r * RW; g.fillStyle = lg(x - 3, 0, x + 3, 0, ['#3a2204', '#ffd35a', '#3a2204']); g.fillRect(x - 2.5, RY - 4, 5, 3 * RH + 8); for (let y = RY + 10; y < RY + 3 * RH; y += 26) { g.beginPath(); g.arc(x, y, 2.2, 0, TAU); g.fillStyle = (y / 26 | 0) % 2 ? '#2a6ae8' : '#c81e2c'; g.fill(); } }
   // Gewinnlinien
-  if ((phase === 'show' || phase === 'expand') && wins.length) { const lw = wins.filter(w => !w.book); const show = phase === 'show' ? (lw.length ? [lw[showI % lw.length]] : []) : [];
-    for (const w of (showT < .6 && phase === 'show' ? lw : show)) { const ln = LINES[w.line]; g.lineWidth = 4; g.strokeStyle = LINE_COL[w.line]; g.shadowColor = LINE_COL[w.line]; g.shadowBlur = 8; g.beginPath(); ln.forEach((row, r) => { const X = RX + r * RW + RW / 2, Y = RY + row * RH + RH / 2; r ? g.lineTo(X, Y) : g.moveTo(RX - 8, Y); }); g.lineTo(RX + 5 * RW + 8, RY + ln[4] * RH + RH / 2); g.stroke(); g.shadowBlur = 0;
-      for (let r = 0; r < w.n; r++) { g.lineWidth = 3; g.strokeStyle = LINE_COL[w.line]; rr(RX + r * RW + 4, RY + ln[r] * RH + 4, RW - 8, RH - 8, 8); g.stroke(); } } }
-  // Linien-Nummern an den Seiten
-  for (let i = 0; i < 10; i++) { const row = LINES[i][0], y = RY + row * RH + 14 + (i % 4) * 16; for (const sx of [RX - 24, RX + 5 * RW + 24]) { g.beginPath(); g.arc(sx, y, 8, 0, TAU); g.fillStyle = LINE_COL[i]; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#1a0c02'; g.stroke(); txt(String(i + 1), sx, y + 1, 9, '#1a0c02', 'center', 0); } }
+  if ((phase === 'show') && wins.length) { const lw = wins.filter(w => !w.book); const list = showT < .6 ? lw : (lw.length ? [lw[showI % lw.length]] : []);
+    for (const w of list) { const ln = LINES[w.line], c = LINE_COL[w.line]; g.lineWidth = 2.5; g.strokeStyle = c; g.beginPath(); g.moveTo(RX - 6, lineY(w.line, 0)); ln.forEach((row, r) => g.lineTo(RX + r * RW + RW / 2, RY + row * RH + RH / 2)); g.lineTo(RX + 5 * RW + 6, lineY(w.line, 4)); g.stroke();
+      if (list.length === 1) { g.lineWidth = 2.5; for (let r = 0; r < w.n; r++) g.strokeRect(RX + r * RW + 4, RY + ln[r] * RH + 4, RW - 8, RH - 8);
+        const tx = RX + 10, ty = RY + ln[0] * RH + 4, t = fmt(w.win); g.font = '900 11px Arial'; const tw = g.measureText(t).width + 10; g.fillStyle = '#0a0503'; g.fillRect(tx, ty - 7, tw, 15); g.strokeRect(tx, ty - 7, tw, 15); txt(t, tx + tw / 2, ty + 1, 11, c, 'center', 0, 'Arial'); } } }
+  // Linien-Kästchen links und rechts
+  for (const b of LBOX) { const x = b.side ? RX + 5 * RW + 7 : RX - 29, on = b.li < st.nl, hot = phase === 'show' && wins.some(w => !w.book && w.line === b.li);
+    g.globalAlpha = on ? 1 : .25; g.fillStyle = lg(0, b.y - 8, 0, b.y + 8, ['#ffffff', LINE_COL[b.li]]); g.fillRect(x, b.y - 8, 22, 16); g.lineWidth = hot ? 2 : 1; g.strokeStyle = hot ? '#fff' : '#0a0503'; g.strokeRect(x, b.y - 8, 22, 16);
+    txt(String(b.li + 1), x + 11, b.y + 1, 11, '#1a0c02', 'center', 0, 'Arial'); g.globalAlpha = 1; }
 }
 function isWinCell(r, i) { if (phase !== 'show' || !wins.length) return false; for (const w of wins) { if (w.book) { if (grid[r][i] === BOOK) return true; continue; } if (r < w.n && LINES[w.line][r] === i) return true; } return false; }
 function drawTorch(x, y) { g.fillStyle = '#5a3a18'; g.fillRect(x - 4, y, 8, 30); g.fillStyle = '#c8a060'; g.fillRect(x - 8, y - 4, 16, 6);
   for (let k = 0; k < 3; k++) { const f = Math.sin(clock * 12 + k * 2) * 2, h = 26 + Math.sin(clock * 9 + k) * 4 - k * 6; g.beginPath(); g.moveTo(x - 7 + k * 2, y - 2); g.quadraticCurveTo(x - 9 + f, y - h * .6, x + f, y - h); g.quadraticCurveTo(x + 9 + f, y - h * .6, x + 7 - k * 2, y - 2); g.fillStyle = ['rgba(255,120,20,.9)', 'rgba(255,200,40,.9)', 'rgba(255,255,200,.9)'][k]; g.fill(); }
   const gl = g.createRadialGradient(x, y - 14, 4, x, y - 14, 70); gl.addColorStop(0, `rgba(255,180,60,${.28 + Math.sin(clock * 10) * .04})`); gl.addColorStop(1, 'rgba(255,180,60,0)'); g.fillStyle = gl; g.fillRect(x - 70, y - 84, 140, 140); }
 const fmt = n => n.toLocaleString('de-DE');
+
+function panel(x, y, w, h, go, on = true, hl = false) { rr(x, y, w, h, 6); g.fillStyle = lg(0, y, 0, y + h, hl ? ['#3a1a0a', '#1a0a04'] : ['#2a2018', '#100a06']); g.fill(); g.lineWidth = 1.5; g.strokeStyle = hl ? '#ff6a3a' : on ? '#8a7a68' : '#4a4038'; g.stroke(); addBtn(x, y, w, h, go, on); }
+function ptxt(t, x, y, s, on = true, col) { txt(t, x, y, s, col || (on ? '#e8e0d4' : '#6a6058'), 'center', 0, 'Arial'); }
+function roundBtn(cx, cy, r, go, on, rim) { g.beginPath(); g.arc(cx, cy, r + 3, 0, TAU); g.fillStyle = 'rgba(0,0,0,.6)'; g.fill(); g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fillStyle = (() => { const q = g.createRadialGradient(cx - r * .3, cy - r * .4, 2, cx, cy, r); q.addColorStop(0, '#3a3028'); q.addColorStop(1, '#0e0a06'); return q; })(); g.fill(); g.lineWidth = 3; g.strokeStyle = on ? rim : '#4a4038'; g.stroke(); addBtn(cx - r, cy - r, 2 * r, 2 * r, go, on); }
 function drawBar() {
-  const y = 312; rr(8, y - 4, VW - 16, 60, 12); g.fillStyle = 'rgba(20,10,2,.78)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#c8901a'; g.stroke();
-  const box = (x, w, lab, val, col = '#ffd35a') => { txt(lab, x + w / 2, y + 9, 10, '#d8c49a', 'center', 0, 'Arial'); rr(x, y + 18, w, 28, 7); g.fillStyle = '#0a0602'; g.fill(); g.strokeStyle = '#7a4a08'; g.lineWidth = 1.5; g.stroke(); txt(val, x + w / 2, y + 33, 16, col, 'center', .12); };
-  box(18, 128, 'GUTHABEN', fmt(st.credit));
-  const busy = phase !== 'idle' || free.on;
-  button(156, y + 18, 26, 28, '–', () => { st.bi = Math.max(0, st.bi - 1); save(); }, BROWN, !busy, 18); box(186, 74, 'EINSATZ', fmt(totalBet())); button(264, y + 18, 26, 28, '+', () => { st.bi = Math.min(BETS.length - 1, st.bi + 1); save(); }, BROWN, !busy, 18);
-  box(300, 120, free.on ? 'FREISPIEL-GEWINN' : 'GEWINN', fmt(free.on ? free.won + Math.round(winShown) : Math.round(winShown || lastWin)), '#7aff8a');
-  button(430, y + 12, 58, 36, 'INFO', () => { phase = 'paytable'; }, BLUE, phase === 'idle' && !free.on, 13);
-  button(494, y + 12, 70, 36, 'RISIKO', startGamble, RED, phase === 'idle' && lastWin > 0 && !free.on && !st.auto, 13);
-  button(570, y + 12, 70, 36, st.auto ? 'STOPP' : 'AUTO', () => { st.auto = !st.auto; if (st.auto && phase === 'idle') startSpin(); }, st.auto ? RED : BROWN, !free.on, 13);
-  const canSpin = phase === 'idle' && !free.on; button(648, y + 2, 136, 50, free.on ? 'FREISPIEL' : 'START', () => { if (phase === 'show') finishShowFast(); else startSpin(); }, GREEN, canSpin || phase === 'show', 22);
-  if (st.credit < totalBet() && phase === 'idle' && !free.on && st.credit < 10) button(18, y - 34, 128, 26, '+1.000 Spielgeld', () => { st.credit += 1000; save(); }, GREEN, true, 11);
+  const y = 302, busy = phase !== 'idle' || free.on;
+  panel(RX, y, 62, 58, () => { phase = 'paytable'; }, !busy); ptxt('MENÜ', RX + 31, y + 29, 12, !busy);
+  panel(RX + 68, y, 62, 58, () => { st.nl = st.nl % 10 + 1; save(); }, !busy); ptxt('LINIEN', RX + 99, y + 17, 10, !busy); ptxt(String(st.nl), RX + 99, y + 38, 20, !busy);
+  panel(RX + 136, y, 228, 58, () => { if (phase === 'show') finishShowFast(); }, true);
+  const wv = free.on ? free.won + Math.round(winShown) : Math.round(winShown || lastWin);
+  if (free.on) ptxt('FREISPIEL-GEWINN: ' + fmt(wv), RX + 250, y + 20, 15, true, '#7aff6a'); else if (wv > 0) ptxt('GEWINN: ' + fmt(wv), RX + 250, y + 20, 18, true, '#7aff6a'); else ptxt('VIEL GLÜCK!', RX + 250, y + 20, 14, true, '#c8b898');
+  ptxt('GUTHABEN: ' + fmt(st.credit), RX + 250, y + 43, 13, true);
+  const canG = phase === 'idle' && lastWin > 0 && !free.on && !st.auto;
+  panel(RX + 370, y, 62, 58, startGamble, canG, canG); ptxt('RISIKO', RX + 401, y + 29, 11, canG, canG ? '#ff8a5a' : null);
+  panel(RX + 438, y, 62, 58, () => { st.auto = !st.auto; if (st.auto && phase === 'idle') startSpin(); }, !free.on || st.auto); ptxt('AUTO', RX + 469, y + 18, 11, true);
+  rr(RX + 453, y + 30, 32, 16, 8); g.fillStyle = st.auto ? '#2a8a2a' : '#2a2420'; g.fill(); g.strokeStyle = st.auto ? '#7aff6a' : '#6a6058'; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.arc(st.auto ? RX + 477 : RX + 461, y + 38, 6, 0, TAU); g.fillStyle = st.auto ? '#bfffb0' : '#8a8078'; g.fill();
+  // runde Knöpfe rechts
+  const canSpin = (phase === 'idle' && !free.on) || phase === 'show', cx = 745;
+  roundBtn(cx, 128, 46, () => { if (phase === 'show') finishShowFast(); else startSpin(); }, canSpin, '#4ae04a');
+  txt(free.on ? 'FREI' : 'START', cx, 129, free.on ? 18 : 17, canSpin ? '#7aff6a' : '#3a6a3a', 'center', 0, 'Arial Black, Arial');
+  roundBtn(cx, 240, 40, () => { st.li = (st.li + 1) % BL.length; save(); }, !busy, '#8a7a68');
+  txt('GESAMT-', cx, 222, 8.5, '#c8b898', 'center', 0, 'Arial'); txt('EINSATZ', cx, 233, 8.5, '#c8b898', 'center', 0, 'Arial'); txt(fmt(totalBet()), cx, 252, 17, busy ? '#8a8078' : '#fff', 'center', 0, 'Arial');
+  txt(st.nl + ' × ' + lineBet(), cx, 292, 10, '#a89878', 'center', 0, 'Arial');
+  if (st.credit < totalBet() && phase === 'idle' && !free.on) { panel(14, y + 10, 118, 38, () => { st.credit += 10000; save(); }, true, true); ptxt('+10.000', 73, y + 23, 13, true, '#7aff6a'); ptxt('Spielgeld', 73, y + 38, 10, true); }
 }
+
 function drawTop() {
-  goldTxt('BUCH DES PHARAO', VW / 2, 22, 28);
-  button(8, 6, 70, 26, '← Menü', () => { st.auto = false; save(); location.href = 'index.html'; }, BROWN, true, 11);
-  button(VW - 78, 6, 70, 26, musicOn ? '♪ an' : '♪ aus', () => { musicOn = !musicOn; save(); if (musicOn) musicStart(); else musicStop(); }, BROWN, true, 11);
-  if (free.on) { rr(VW / 2 + 140, 8, 150, 26, 8); g.fillStyle = 'rgba(20,10,2,.8)'; g.fill(); txt(`FREISPIEL ${Math.min(free.idx + 1, free.total)} / ${free.total}`, VW / 2 + 215, 21, 12, '#ffd35a', 'center', .1);
-    rr(VW / 2 - 290, 8, 120, 26, 8); g.fillStyle = 'rgba(20,10,2,.8)'; g.fill(); txt('Sonder-Symbol:', VW / 2 - 250, 21, 9, '#d8c49a', 'center', 0, 'Arial'); g.drawImage(symC[free.sym], VW / 2 - 205, 7, 36, 28); }
+  goldTxt('BUCH DES PHARAO', VW / 2, 23, 27);
+  g.globalAlpha = .9; rr(8, 7, 36, 30, 7); g.fillStyle = 'rgba(20,8,4,.75)'; g.fill(); g.strokeStyle = '#c8901a'; g.lineWidth = 1.5; g.stroke(); txt('⌂', 26, 23, 20, '#ffd35a', 'center', 0, 'Arial'); addBtn(8, 7, 36, 30, () => { st.auto = false; save(); location.href = 'index.html'; });
+  rr(VW - 44, 7, 36, 30, 7); g.fillStyle = 'rgba(20,8,4,.75)'; g.fill(); g.stroke(); txt(musicOn ? '♪' : '–', VW - 26, 23, 18, '#ffd35a', 'center', 0, 'Arial'); addBtn(VW - 44, 7, 36, 30, () => { musicOn = !musicOn; save(); if (musicOn) musicStart(); else musicStop(); }); g.globalAlpha = 1;
+  if (free.on) { rr(54, 9, 160, 26, 7); g.fillStyle = 'rgba(10,4,2,.8)'; g.fill(); txt(`FREISPIEL ${Math.min(free.idx + 1, free.total)} / ${free.total}`, 134, 22, 12, '#ffd35a', 'center', 0, 'Arial Black, Arial');
+    rr(VW - 214, 9, 160, 26, 7); g.fillStyle = 'rgba(10,4,2,.8)'; g.fill(); txt('Sonder-Symbol:', VW - 168, 22, 10, '#d8c49a', 'center', 0, 'Arial'); g.drawImage(symC[free.sym], VW - 120, 6, 42, 32); }
 }
 function overlay(a = .72) { g.fillStyle = `rgba(10,5,0,${a})`; g.fillRect(0, 0, VW, VH); }
-function drawBigBook(cx, cy, s, open, pageSym) { g.save(); g.translate(cx, cy); g.scale(s, s);
+function drawBigBook(cx, cy, s, open, pageSym) { GLC = 'rgba(60,30,8,.55)'; g.save(); g.translate(cx, cy); g.scale(s, s);
   if (open <= 0) { g.drawImage(symC[BOOK], -SW_ * 1.3, -SH_ * 1.3, SW_ * 2.6, SH_ * 2.6); g.restore(); return; }
   // aufgeschlagenes Buch
   g.shadowColor = 'rgba(255,200,60,.9)'; g.shadowBlur = 30; rr(-120, -70, 240, 140, 8); g.fillStyle = '#6a1a0a'; g.fill(); g.shadowBlur = 0;
@@ -358,23 +396,24 @@ function drawPhases(dt) {
     if (introT > 3.5) { lastWin = free.won; winShown = free.won; free = { on: false, left: 0, total: 0, sym: -1, won: 0, idx: 0 }; phase = 'idle'; if (st.auto) setTimeout(startSpin, 400); } }
   if (phase === 'gamble') { overlay(.82); goldTxt('RISIKO', VW / 2, 34, 30); txt('Rot oder Schwarz? Richtig = doppelt!', VW / 2, 64, 14, '#fff', 'center', .12);
     const cx = VW / 2, cy = 168; rr(cx - 50, cy - 70, 100, 140, 10); if (gam.card && gam.res) { g.fillStyle = '#fff'; g.fill(); txt(gam.card.suit, cx, cy, 72, gam.card.red ? '#d0202a' : '#111', 'center', 0); }
-    else { const f = Math.sin(clock * 14) > 0; g.fillStyle = f ? '#c81e2c' : '#1a1a2a'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#ffd35a'; g.stroke(); glyph(g, 1, cx, cy, 4); }
+    else { GLC = 'rgba(255,211,90,.8)'; const f = Math.sin(clock * 14) > 0; g.fillStyle = f ? '#c81e2c' : '#1a1a2a'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#ffd35a'; g.stroke(); glyph(g, 1, cx, cy, 4); }
     gam.hist.forEach((c, i) => { rr(cx + 80 + i * 34, cy - 22, 28, 40, 4); g.fillStyle = '#fff'; g.fill(); txt(c.suit, cx + 94 + i * 34, cy - 2, 20, c.red ? '#d0202a' : '#111', 'center', 0); });
     txt('Einsatz: ' + fmt(gam.amt), cx - 230, cy - 20, 16, '#ffd35a', 'center', .12); txt('Bei Treffer: ' + fmt(gam.amt * 2), cx - 230, cy + 8, 14, '#7aff8a', 'center', .12);
     if (gam.res === 'lose') txt('LEIDER VERLOREN', cx, cy + 96, 22, '#ff5a5a');
     button(cx - 250, 270, 150, 50, 'ROT', () => gambleGuess(true), RED, !gam.res, 20); button(cx + 100, 270, 150, 50, 'SCHWARZ', () => gambleGuess(false), ['#5a5a6a', '#1a1a2a', '#000'], !gam.res, 20); button(cx - 70, 270, 140, 50, 'NEHMEN', gambleTake, GREEN, !gam.res, 18); }
-  if (phase === 'paytable') { overlay(.88); goldTxt('GEWINNTABELLE', VW / 2, 26, 26); const items = [[8], [7], [5, 6], [3, 4], [0, 1, 2]];
-    items.forEach((ss, i) => { const x = 40 + i * 150, y = 60; ss.forEach((s, j) => g.drawImage(symC[s], x + j * (ss.length > 2 ? 36 : ss.length > 1 ? 50 : 30) - (ss.length > 2 ? 10 : 0), y, ss.length > 2 ? 52 : SW_ * .75, ss.length > 2 ? 40 : SH_ * .75));
-      const p = PAY[ss[0]]; [5, 4, 3, 2].forEach((n, k) => { if (p[n - 2]) txt(n + 'x  ' + p[n - 2] * lineBet(), x + 50, y + 82 + k * 18, 13, '#fff', 'center', .1); }); });
-    g.drawImage(symC[BOOK], 40, 200, 78, 58); txt('BUCH = Joker + Freispiele', 130, 214, 15, '#ffd35a', 'left', .1); txt('3x ' + 2 * totalBet() + '   4x ' + 20 * totalBet() + '   5x ' + 200 * totalBet() + '   (überall)', 130, 236, 12, '#fff', 'left', .1);
-    txt('3 Bücher = 10 Freispiele mit Sonder-Symbol, das sich über ganze Walzen ausbreitet', 40, 270, 12, '#d8c49a', 'left', .1);
-    // Liniendiagramme
-    LINES.forEach((ln, i) => { const x = 470 + (i % 5) * 62, y = 192 + (i / 5 | 0) * 44; rr(x, y, 54, 36, 4); g.fillStyle = '#2a1808'; g.fill(); g.strokeStyle = LINE_COL[i]; g.lineWidth = 2; g.beginPath(); ln.forEach((row, r) => { const X = x + 7 + r * 10, Y = y + 7 + row * 11; r ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); txt(String(i + 1), x + 6, y + 6, 8, LINE_COL[i], 'center', 0); });
-    button(VW / 2 - 70, 312, 140, 40, 'ZURÜCK', () => { phase = 'idle'; }, BROWN, true, 16); }
+  if (phase === 'paytable') { overlay(.92); goldTxt('GEWINNTABELLE & REGELN', VW / 2, 22, 22); const items = [[8], [7], [5, 6], [3, 4], [0, 1, 2]];
+    items.forEach((ss, i) => { const x = 30 + i * 150, y = 42; ss.forEach((s, j) => { const n = ss.length, w = n > 2 ? 46 : n > 1 ? 60 : 78; g.drawImage(symC[s], x + 50 - (n * w * .75) / 2 + j * w * .75 - (w - w * .75) / 2, y, w, w * .75); });
+      const p = PAY[ss[0]]; [5, 4, 3, 2].forEach((n, k) => { if (p[n - 2]) txt(n + 'x  ' + fmt(p[n - 2] * lineBet()), x + 50, y + 70 + k * 16, 12, '#fff', 'center', 0, 'Arial'); }); });
+    g.drawImage(symC[BOOK], 30, 168, 72, 54); txt('BUCH = Joker und Freispiele', 110, 180, 14, '#ffd35a', 'left', 0, 'Arial Black, Arial');
+    txt('überall: 3x ' + fmt(2 * totalBet()) + '   4x ' + fmt(20 * totalBet()) + '   5x ' + fmt(200 * totalBet()), 110, 200, 12, '#fff', 'left', 0, 'Arial');
+    ['3 Bücher = 10 Freispiele mit Sonder-Symbol (auch neu auslösbar).', 'Sonder-Symbol breitet sich über ganze Walzen aus und', 'zahlt auf allen gespielten Linien, auch ohne Nachbarwalzen.', 'Gewinne von links nach rechts, nur auf gespielten Linien.', 'Risiko (Rot/Schwarz) nach Gewinn, nicht bei AUTO.', 'Nur Spielgeld, kein echtes Geld.'].forEach((t, i) => txt(t, 30, 236 + i * 14, 11, '#d8c49a', 'left', 0, 'Arial'));
+    LINES.forEach((ln, i) => { const x = 480 + (i % 5) * 62, y = 176 + (i / 5 | 0) * 44; rr(x, y, 54, 36, 4); g.fillStyle = '#2a1808'; g.fill(); g.strokeStyle = LINE_COL[i]; g.lineWidth = 2; g.globalAlpha = i < st.nl ? 1 : .3; g.beginPath(); ln.forEach((row, r) => { const X = x + 7 + r * 10, Y = y + 7 + row * 11; r ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); txt(String(i + 1), x + 47, y + 7, 8, LINE_COL[i], 'center', 0); g.globalAlpha = 1; });
+    button(500, 318, 130, 40, 'ZURÜCK', () => { phase = 'idle'; }, BROWN, true, 15); button(640, 318, 140, 40, 'SPIELE-MENÜ', () => { st.auto = false; save(); location.href = 'index.html'; }, RED, true, 13); }
 }
 function update(dt) {
   clock += dt; if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; } bigT = Math.max(0, bigT - dt);
-  if (phase === 'spin') updReels(dt);
+  if (phase === 'spin') { spinTk -= dt; if (spinTk <= 0) { spinTk = anticip ? .055 : .075; SND.spin(spinI++, anticip); } updReels(dt); }
+  reels.forEach(rl => { if (rl.flash > 0) rl.flash = Math.max(0, rl.flash - dt * .8); });
   if (phase === 'show') { showT += dt; const tot = winTotal; if (winShown < tot) { const add = Math.max(1, tot / 60); winShown = Math.min(tot, winShown + add * dt * 60); if (Math.floor(clock * 20) !== Math.floor((clock - dt) * 20)) SND.tick(); }
     const lw = wins.filter(w => !w.book).length; if (showT > .6) showI = Math.floor((showT - .6) / 1.1); const need = tot > 0 ? Math.max(1.4, Math.min(4, .6 + lw * 1.1)) : (free.on ? .35 : .05); if (showT > need && winShown >= tot) finishShow(); }
   if (phase === 'expand') { expandT += dt; const n = expandWin.reels.filter(Boolean).length; if (expandT > .4 + 5 * .25 && winShown < winTotal + expandWin.win) { winShown = Math.min(winTotal + expandWin.win, winShown + Math.max(1, expandWin.win / 50) * dt * 60); if (Math.floor(clock * 20) !== Math.floor((clock - dt) * 20)) SND.tick(); }
@@ -383,7 +422,8 @@ function update(dt) {
 function finishShowExp(ew) { const tot = winTotal + ew.win; free.won += tot; st.credit += tot; save(); winShown = 0; expandWin = null; if (free.left > 0) { phase = 'idle'; setTimeout(() => { if (phase === 'idle' && free.on) { free.left--; free.idx++; startSpin(); } }, 500); } else { phase = 'freeEnd'; introT = 0; SND.big(); } }
 function draw(dt) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#120802'; g.fillRect(0, 0, innerWidth, innerHeight); g.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * OX, DPR * OY);
-  btns = []; g.drawImage(bgC, 0, 0, VW, VH); drawTorch(70, 26); drawTorch(VW - 70, 26);
+  btns = []; g.drawImage(bgC, 0, 0, VW, VH);
+  
   drawReels(); drawTop(); drawBar();
   if (msg) txt(msg.txt, VW / 2, RY + 1.5 * RH, 34, '#ffd35a', 'center', .14);
   if (bigT > 0 && phase === 'show') { const s = 1 + Math.sin(clock * 6) * .05; g.save(); g.translate(VW / 2, RY + 1.5 * RH); g.scale(s, s); goldTxt('GROSSER GEWINN!', 0, 0, 44); g.restore(); }
@@ -395,7 +435,7 @@ function frame(now) { const dt = Math.min(.05, (now - last) / 1000); last = now;
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (AC) AC.suspend(); } else if (AC) AC.resume(); });
 // Testzugang
-window.__bp = { get phase() { return phase; }, get st() { return st; }, get free() { return free; }, spin: startSpin, free3() { startFree(); }, run(n) { for (let i = 0; i < n; i++) update(1 / 60); }, step(n) { for (let i = 0; i < n; i++) update(1 / 60); draw(1 / 60); }, set(o) { if (o.grid) { grid = o.grid; reels.forEach((rl, r) => { rl.p = 0; rl.s = o.grid[r].concat(rl.s.slice(3)); }); } if (o.phase) phase = o.phase; if (o.sym != null) free.sym = o.sym; if (o.free) Object.assign(free, o.free); if (o.ew) { expandWin = evalExpand(grid, free.sym, lineBet()); expandT = o.ew; } if (o.wins) { wins = evalLines(grid, lineBet()); winTotal = wins.reduce((a, w) => a + w.win, 0); showT = 2; } if (o.introT != null) introT = o.introT; if (o.gam) gam = o.gam; } };
+window.__bp = { get phase() { return phase; }, get st() { return st; }, get free() { return free; }, spin: startSpin, free3() { startFree(); }, run(n) { for (let i = 0; i < n; i++) update(1 / 60); }, step(n) { for (let i = 0; i < n; i++) update(1 / 60); draw(1 / 60); }, set(o) { if (o.grid) { grid = o.grid; reels.forEach((rl, r) => { rl.p = 0; rl.s = o.grid[r].concat(rl.s.slice(3)); }); } if (o.phase) phase = o.phase; if (o.sym != null) free.sym = o.sym; if (o.free) Object.assign(free, o.free); if (o.ew) { expandWin = evalExpand(grid, free.sym, lineBet(), st.nl); expandT = o.ew; } if (o.wins) { wins = evalLines(grid, lineBet(), st.nl); winTotal = wins.reduce((a, w) => a + w.win, 0); showT = 2; } if (o.introT != null) introT = o.introT; if (o.gam) gam = o.gam; if (o.flash) reels.forEach(rl => rl.flash = o.flash); } };
 
 </script>
 </body></html>

@@ -16,9 +16,9 @@ function makeStrips(rnd) {
 }
 function spinGrid(strips, rnd) { const stops = strips.map(s => Math.floor(rnd() * s.length)); return { stops, grid: strips.map((s, r) => [0, 1, 2].map(i => s[(stops[r] + i) % s.length])) }; } // grid[walze][reihe]
 // Liniengewinne; Buch ersetzt alles
-function evalLines(grid, lineBet) {
+function evalLines(grid, lineBet, nl = 10) {
   const wins = [];
-  LINES.forEach((ln, li) => {
+  LINES.slice(0, nl).forEach((ln, li) => {
     const syms = ln.map((row, r) => grid[r][row]);
     let best = null;
     // Nur Bücher (zählen als Scatter, nicht als Linie)
@@ -32,9 +32,9 @@ function evalLines(grid, lineBet) {
 }
 function countBooks(grid) { let n = 0; for (const c of grid) for (const s of c) if (s === BOOK) n++; return n; }
 // Sich ausbreitendes Symbol (Freispiele): zählt Walzen, auf denen es vorkommt, egal wo
-function evalExpand(grid, sym, lineBet) {
+function evalExpand(grid, sym, lineBet, nl = 10) {
   const reels = grid.map(c => c.includes(sym)); const n = reels.filter(Boolean).length;
   const need = sym >= 5 ? 2 : 3; if (n < need) return null;
-  return { reels, n, win: PAY[sym][n - 2] * lineBet * LINES.length };
+  return { reels, n, win: PAY[sym][n - 2] * lineBet * nl };
 }
 if (typeof module !== 'undefined') module.exports = { PAY, BOOK_PAY, LINES, makeStrips, spinGrid, evalLines, countBooks, evalExpand, BOOK, SYM_N };
