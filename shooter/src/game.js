@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { canvasTex, brickTex, asphaltTex, neonTex } from "./tex.js";
 import { toon, outline, makeThug } from "./models.js";
-import { drawHand } from "./hand2d.js";
+import { drawHand } from "./hand4.js";
 
 const DPR = Math.min(1.5, window.devicePixelRatio || 1);
 const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -168,7 +168,7 @@ const inp = { mx: 0, mz: 0, fire: false, k: {} }; const touches = {}; let joy = 
 function btnGren() { return { x: W - 62, y: H - 196, r: 32 }; }
 function btnDuck() { return { x: W - 62, y: H - 112, r: 34 }; }
 function btnFire() { return { x: W - 86, y: H - 92, r: Math.min(58, H * .14) }; }
-function gunBtns() { const gs = ["p", "s", "m"], w = Math.min(96, W * .11), y = H - 34, x0 = W * .42; return gs.map((k, i) => ({ k, x: x0 + i * (w + 8), y: y - 20, w, h: 40 })); }
+function gunBtns() { return ["p", "s", "m"].map((k, i) => ({ k, x: W - 112, y: 60 + i * 40, w: 100, h: 34 })); }
 const inR = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 function uiTap(x, y) { // Menüs
   if (mode === "title") { for (const b of titleBtns()) if (inR(x, y, b)) { b.go(); return; } return; }
